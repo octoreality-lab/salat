@@ -95,6 +95,8 @@ class Store(private val context: Context) {
         marks.putAll(io.submit<Map<Long, Int>> { db.days(profile.id) }.get())
     }
 
+    fun switchToDefault() = switchTo(profiles.first { it.id == defaultId })
+
     fun addProfile(name: String) {
         profiles += Profile(io.submit<Long> { db.addProfile(name) }.get(), name)
         refreshWidget()
@@ -114,7 +116,7 @@ class Store(private val context: Context) {
         profiles.removeAll { it.id == profile.id }
         io.execute { db.delete(profile.id) }
         if (defaultId == profile.id) makeDefault(profiles.first()) else refreshWidget()
-        if (current.id == profile.id) switchTo(profiles.first { it.id == defaultId })
+        if (current.id == profile.id) switchToDefault()
     }
 
     fun makeDefault(profile: Profile) {

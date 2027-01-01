@@ -30,15 +30,15 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 
-/** Month name between two arrows that move [pager] by one month. Shared with the dashboard. */
+/** Month name between two arrows that move [pager] by one month. */
 @Composable
-fun MonthBar(month: YearMonth, pager: PagerState, modifier: Modifier = Modifier) {
+private fun MonthBar(month: YearMonth, pager: PagerState) {
     val scope = rememberCoroutineScope()
     fun move(step: Int) {
         val page = (pager.targetPage + step).coerceIn(0, pager.pageCount - 1)
         scope.launch { pager.animateScrollToPage(page) }
     }
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Arrow(stringResource(R.string.previous_month), pager.targetPage > 0, RightIcon) { move(-1) }
         Label(
             "${stringArrayResource(R.array.months)[month.monthValue - 1]} ${month.year}",

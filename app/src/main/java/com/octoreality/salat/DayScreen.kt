@@ -28,9 +28,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,11 +71,11 @@ fun DayScreen(store: Store, today: LocalDate, openDashboard: () -> Unit, openSet
     var calendarOpen by remember { mutableStateOf(false) }
     var usersOpen by remember { mutableStateOf(false) }
 
-    // The app was left open and a new day began.
-    val openedOn = remember { mutableStateOf(today) }
+    // The app comes back on a later day than it was left: show the new day.
+    var openedOn by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
     LaunchedEffect(today) {
-        if (openedOn.value != today) {
-            openedOn.value = today
+        if (openedOn != today.toEpochDay()) {
+            openedOn = today.toEpochDay()
             pager.scrollToPage(todayPage)
         }
     }
