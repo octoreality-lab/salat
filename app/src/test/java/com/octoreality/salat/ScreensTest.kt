@@ -6,6 +6,9 @@ import android.widget.FrameLayout
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -69,6 +72,18 @@ class ScreensTest {
         save("future")
         compose.onNodeWithText("العودة إلى اليوم").performClick()
         compose.onNodeWithText("الجمعة").assertExists()
+    }
+
+    @Test
+    fun `a new day moves the screen to today`() {
+        val store = store()
+        var today by mutableStateOf(date)
+        compose.setContent { App(store, today, sky("2027-01-01T17:05", store)) }
+        compose.onNodeWithText("الجمعة").assertExists()
+        today = date.plusDays(1)
+        compose.waitForIdle()
+        compose.onNodeWithText("السبت").assertExists()
+        compose.onNodeWithText("العودة إلى اليوم").assertDoesNotExist()
     }
 
     @Test
