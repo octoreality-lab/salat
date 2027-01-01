@@ -2,15 +2,22 @@ package com.octoreality.salat
 
 import android.app.Application
 import android.content.Context
-import android.view.View
 import android.widget.FrameLayout
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasStateDescription
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
@@ -23,7 +30,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlin.random.Random
 
-/** Walks through every screen. With -Droborazzi.test.record=true it also saves pictures to build/screens. */
+/** Walks through every screen. With -Pscreens it also saves a picture of each to build/screens. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "ar-w393dp-h851dp-420dpi")
@@ -83,6 +90,19 @@ class ScreensTest {
     }
 
     @Test
+    @Config(qualifiers = "ar-w851dp-h393dp-land-420dpi")
+    fun `everything fits on a phone held sideways`() {
+        val store = store()
+        store.cycle(date.toEpochDay(), 0)
+        compose.setContent { App(store, date, sky("2027-01-01T22:00", store)) }
+        compose.onNodeWithText("العشاء").assertIsDisplayed()
+        save("sideways")
+        compose.onNodeWithText("الجمعة").performClick()
+        compose.onNodeWithText("31").performScrollTo().performClick()
+        compose.onNodeWithText("الأحد").assertExists()
+    }
+
+    @Test
     fun `dashboard shows the month`() {
         val store = store()
         val random = Random(4)
@@ -99,16 +119,15 @@ class ScreensTest {
     fun `widget shows today`() {
         val store = store()
         val packed = listOf(3, 2, 1, 0, 0).foldIndexed(0) { i, day, status -> day or (status shl (i * 2)) }
-        for ((name, height, showDate) in listOf(Triple("widget", 140, true), Triple("widget_small", 76, false))) {
-            val parent = FrameLayout(context)
-            val view = SalatWidget.views(context, store, date, packed, showDate).apply(context, parent)
-            val scale = context.resources.displayMetrics.density
-            view.measure(
-                View.MeasureSpec.makeMeasureSpec((340 * scale).toInt(), View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec((height * scale).toInt(), View.MeasureSpec.EXACTLY),
-            )
-            view.layout(0, 0, view.measuredWidth, view.measuredHeight)
-            view.captureRoboImage("build/screens/$name.png")
+        compose.setContent {
+            Column {
+                for ((height, showDate) in listOf(140 to true, 76 to false)) AndroidView(
+                    { SalatWidget.views(context, store, date, packed, showDate).apply(it, FrameLayout(it)) },
+                    Modifier.padding(10.dp).size(340.dp, height.dp),
+                )
+            }
         }
+        compose.waitForIdle()
+        save("widget")
     }
 }

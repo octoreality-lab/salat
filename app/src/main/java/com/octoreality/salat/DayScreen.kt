@@ -115,19 +115,7 @@ fun DayScreen(store: Store, today: LocalDate, openDashboard: () -> Unit, openSet
             Salats(store, day, enabled = day <= today)
         }
 
-        Box(Modifier.fillMaxWidth().height(60.dp), contentAlignment = Alignment.Center) {
-            AnimatedVisibility(date != today, enter = fadeIn(tween(150)), exit = fadeOut(tween(150))) {
-                Label(
-                    stringResource(R.string.back_to_today),
-                    17.sp,
-                    Modifier
-                        .tappable { goTo(today) }
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(Glass)
-                        .padding(horizontal = 22.dp, vertical = 9.dp),
-                )
-            }
-        }
+        BackToToday(visible = date != today) { goTo(today) }
     }
 
     Sheet(calendarOpen, { calendarOpen = false }) {
@@ -154,6 +142,22 @@ fun DayScreen(store: Store, today: LocalDate, openDashboard: () -> Unit, openSet
         }
     }
 }
+
+@Composable
+private fun BackToToday(visible: Boolean, onTap: () -> Unit) =
+    Box(Modifier.fillMaxWidth().height(60.dp), contentAlignment = Alignment.Center) {
+        AnimatedVisibility(visible, enter = fadeIn(tween(150)), exit = fadeOut(tween(150))) {
+            Label(
+                stringResource(R.string.back_to_today),
+                17.sp,
+                Modifier
+                    .tappable(onTap = onTap)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Glass)
+                    .padding(horizontal = 22.dp, vertical = 9.dp),
+            )
+        }
+    }
 
 @Composable
 private fun Salats(store: Store, date: LocalDate, enabled: Boolean) {

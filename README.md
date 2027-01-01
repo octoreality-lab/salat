@@ -15,7 +15,7 @@ An offline Android app, in Arabic, to track the five daily salats with the times
 ## Salat times
 
 Calculated on the phone with the method of the Tunisian meteorological institute (INM).
-Checked against a sample of the times on [meteo.tn](https://www.meteo.tn/fr/heures-prieres): never more than one minute apart.
+Checked against a sample of the 2027 times on [meteo.tn](https://www.meteo.tn/fr/heures-prieres), for all 24 governorates: never more than one minute apart.
 
 ## Build
 

@@ -23,9 +23,12 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -176,6 +179,7 @@ fun Sheet(visible: Boolean, onDismiss: () -> Unit, content: @Composable ColumnSc
         }
         AnimatedVisibility(
             visible,
+            Modifier.statusBarsPadding().padding(top = 24.dp),
             enter = slideInVertically(tween(240)) { it },
             exit = slideOutVertically(tween(180)) { it },
         ) {
@@ -188,7 +192,8 @@ fun Sheet(visible: Boolean, onDismiss: () -> Unit, content: @Composable ColumnSc
                     .pointerInput(Unit) { detectTapGestures { } }
                     .navigationBarsPadding()
                     .imePadding()
-                    .padding(horizontal = 20.dp, vertical = 20.dp),
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
                 content = content,
             )
         }

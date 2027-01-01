@@ -19,37 +19,41 @@ private const val UTC_OFFSET = 1.0
 const val PRAYERS = 5
 private const val TWILIGHT = 18.0
 private const val SUN_RADIUS_AND_REFRACTION = 0.8333
-private const val NOON_MARGIN_MINUTES = 7
-private const val SUNSET_MARGIN_MINUTES = 2
+
+/**
+ * Minutes added to the sun's own time for each salat. INM waits 7 minutes after noon and 2 after sunset;
+ * the few hundredths on top were fitted to its published times.
+ */
+private val MARGINS = doubleArrayOf(0.06, 7.02, 0.02, 1.93, -0.04)
 
 /** [dip] is how far, in degrees, the town's elevation lowers its horizon. */
 class Governorate(val id: String, val name: String, val lat: Double, val lng: Double, val dip: Double)
 
 val GOVERNORATES = listOf(
-    Governorate("tunis", "تونس", 36.800, 10.183, 0.09),
-    Governorate("ariana", "أريانة", 36.891, 10.182, 0.07),
-    Governorate("ben_arous", "بن عروس", 36.738, 10.281, 0.07),
-    Governorate("manouba", "منوبة", 36.824, 10.069, 0.21),
-    Governorate("nabeul", "نابل", 36.451, 10.735, 0.12),
-    Governorate("zaghouan", "زغوان", 36.399, 10.147, 0.44),
-    Governorate("bizerte", "بنزرت", 37.276, 9.873, 0.17),
-    Governorate("beja", "باجة", 36.726, 9.192, 0.50),
-    Governorate("jendouba", "جندوبة", 36.500, 8.783, 0.39),
-    Governorate("kef", "الكاف", 36.184, 8.715, 0.87),
-    Governorate("siliana", "سليانة", 36.085, 9.371, 0.64),
-    Governorate("sousse", "سوسة", 35.833, 10.639, 0.12),
-    Governorate("monastir", "المنستير", 35.775, 10.831, 0.05),
-    Governorate("mahdia", "المهدية", 35.508, 11.075, 0.06),
-    Governorate("sfax", "صفاقس", 34.733, 10.750, 0.15),
-    Governorate("kairouan", "القيروان", 35.677, 10.097, 0.26),
-    Governorate("kasserine", "القصرين", 35.168, 8.836, 0.83),
-    Governorate("sidi_bouzid", "سيدي بوزيد", 35.036, 9.485, 0.59),
-    Governorate("gabes", "قابس", 33.893, 10.103, 0.09),
-    Governorate("medenine", "مدنين", 33.345, 10.494, 0.31),
-    Governorate("tataouine", "تطاوين", 32.933, 10.450, 0.50),
-    Governorate("gafsa", "قفصة", 34.421, 8.787, 0.56),
-    Governorate("tozeur", "توزر", 33.924, 8.131, 0.21),
-    Governorate("kebili", "قبلي", 33.687, 8.970, 0.20),
+    Governorate("tunis", "تونس", 36.800, 10.183, 0.1050),
+    Governorate("ariana", "أريانة", 36.891, 10.182, 0.0800),
+    Governorate("ben_arous", "بن عروس", 36.738, 10.281, 0.0825),
+    Governorate("manouba", "منوبة", 36.824, 10.069, 0.2175),
+    Governorate("nabeul", "نابل", 36.451, 10.735, 0.1325),
+    Governorate("zaghouan", "زغوان", 36.399, 10.147, 0.4675),
+    Governorate("bizerte", "بنزرت", 37.276, 9.873, 0.1800),
+    Governorate("beja", "باجة", 36.726, 9.192, 0.5075),
+    Governorate("jendouba", "جندوبة", 36.500, 8.783, 0.4025),
+    Governorate("kef", "الكاف", 36.184, 8.715, 0.8850),
+    Governorate("siliana", "سليانة", 36.085, 9.371, 0.6550),
+    Governorate("sousse", "سوسة", 35.833, 10.639, 0.1350),
+    Governorate("monastir", "المنستير", 35.775, 10.831, 0.0650),
+    Governorate("mahdia", "المهدية", 35.508, 11.075, 0.0850),
+    Governorate("sfax", "صفاقس", 34.733, 10.750, 0.1600),
+    Governorate("kairouan", "القيروان", 35.677, 10.097, 0.2775),
+    Governorate("kasserine", "القصرين", 35.168, 8.836, 0.8425),
+    Governorate("sidi_bouzid", "سيدي بوزيد", 35.036, 9.485, 0.6050),
+    Governorate("gabes", "قابس", 33.893, 10.103, 0.1050),
+    Governorate("medenine", "مدنين", 33.345, 10.494, 0.3250),
+    Governorate("tataouine", "تطاوين", 32.933, 10.450, 0.5075),
+    Governorate("gafsa", "قفصة", 34.421, 8.787, 0.5750),
+    Governorate("tozeur", "توزر", 33.924, 8.131, 0.2350),
+    Governorate("kebili", "قبلي", 33.687, 8.970, 0.2100),
 )
 
 /** Position of the sun at [utcHour] on [epochDay]: declination in radians, equation of time in hours. */
@@ -101,16 +105,15 @@ fun prayerTimes(date: LocalDate, place: Governorate): IntArray {
     val noonZenith = abs(Math.toRadians(place.lat) - midnight.declination)
     val asr = noon + midnight.hoursFromNoon(atan(1 / (1 + tan(noonZenith))), place.lat)
 
-    return intArrayOf(
-        minutes(crossing(TWILIGHT, -1)),
-        minutes(noon, NOON_MARGIN_MINUTES),
-        minutes(asr),
-        minutes(crossing(SUN_RADIUS_AND_REFRACTION, 1), SUNSET_MARGIN_MINUTES),
-        minutes(crossing(TWILIGHT, 1)),
+    val hours = doubleArrayOf(
+        crossing(TWILIGHT, -1),
+        noon,
+        asr,
+        crossing(SUN_RADIUS_AND_REFRACTION, 1),
+        crossing(TWILIGHT, 1),
     )
+    return IntArray(PRAYERS) { floor(hours[it] * 60 + MARGINS[it] + 0.5).toInt() }
 }
-
-private fun minutes(hours: Double, margin: Int = 0) = floor(hours * 60 + margin + 0.5).toInt()
 
 /** Height of the sun in degrees at [epochMillis]; second value is true before solar noon. */
 fun sunAltitude(epochMillis: Long, place: Governorate): Pair<Double, Boolean> {

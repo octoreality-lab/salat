@@ -11,7 +11,9 @@ val releaseKey = rootProject.file("keystore.properties").takeIf { it.exists() }
 
 android {
     namespace = "com.octoreality.salat"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "com.octoreality.salat"
@@ -60,6 +62,11 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.maxParallelForks = 3
+            // With -Pscreens the tests also save a picture of every screen to build/screens.
+            it.systemProperty("roborazzi.test.record", providers.gradleProperty("screens").isPresent)
+        }
     }
 }
 
