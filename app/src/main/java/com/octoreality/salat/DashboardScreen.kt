@@ -195,7 +195,9 @@ private fun Graph(marks: Map<Long, Int>, today: LocalDate, modifier: Modifier) {
                         val first = maxOf(month.atDay(1).toEpochDay(), firstDay)
                         val last = minOf(month.atEndOfMonth().toEpochDay(), lastDay)
                         val right = minOf(left(first) + view.cube, view.u(size.width - 12.dp.toPx(), monthsAt))
-                        val at = maxOf(right - name.size.width, left(last), free)
+                        // The front of the ground reaches past the screen edge, so the newest name starts further in.
+                        val inset = if (last == lastDay) view.u(12.dp.toPx(), monthsAt).coerceAtLeast(0f) else 0f
+                        val at = maxOf(right - name.size.width, left(last) + inset, free)
                         onGround(view, name, at, monthsAt)
                         free = at + name.size.width + view.cube / 2
                         month = month.minusMonths(1)
