@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A dome with its finial, over five steps for the five daily salats. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:pathData="M54,31 C54,31 56.2,34.6 60.6,38.3 C66.4,43.1 71,47.6 71,55 C71,57.6 70.4,59.9 69.4,62 L38.6,62 C37.6,59.9 37,57.6 37,55 C37,47.6 41.6,43.1 47.4,38.3 C51.8,34.6 54,31 54,31 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M53,25 h2 v7 h-2 z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M36,66 h4.8 v11 h-4.8 z M43.8,66 h4.8 v11 h-4.8 z M51.6,66 h4.8 v11 h-4.8 z M59.4,66 h4.8 v11 h-4.8 z M67.2,66 h4.8 v11 h-4.8 z" />
+</vector>
