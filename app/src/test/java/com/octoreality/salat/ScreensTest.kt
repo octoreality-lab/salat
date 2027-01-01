@@ -19,6 +19,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -117,17 +119,39 @@ class ScreensTest {
         compose.onNodeWithText("الأحد").assertExists()
     }
 
-    @Test
-    fun `dashboard shows the month`() {
+    private fun showDashboard(today: LocalDate = LocalDate.of(2026, 12, 27), days: Long = 60) {
         val store = store()
         val random = Random(4)
-        val today = LocalDate.of(2026, 12, 27)
-        for (back in 0L until 60L) for (prayer in 0 until PRAYERS) {
+        for (back in 0L until days) for (prayer in 0 until PRAYERS) {
             repeat(intArrayOf(0, 1, 1, 2, 2, 3, 3, 3).random(random)) { store.cycle(today.toEpochDay() - back, prayer) }
         }
         compose.setContent { App(store, today, sky("2026-12-27T20:00", store), Screen.DASHBOARD) }
         compose.waitForIdle()
+    }
+
+    @Test
+    fun `graph scrolls back through the days`() {
+        showDashboard()
         save("dashboard")
+        repeat(3) {
+            compose.onNodeWithContentDescription("لوحة المتابعة").performTouchInput { swipeLeft(right - 40, left + 40, 400) }
+            compose.waitForIdle()
+        }
+        save("dashboard_back")
+    }
+
+    @Test
+    @Config(qualifiers = "ar-w360dp-h640dp-xhdpi")
+    fun `graph fits a small phone on a first day`() {
+        showDashboard(LocalDate.of(2027, 1, 1), days = 1)
+        save("dashboard_small")
+    }
+
+    @Test
+    @Config(qualifiers = "ar-w851dp-h393dp-land-420dpi")
+    fun `graph fits a phone held sideways`() {
+        showDashboard()
+        save("dashboard_sideways")
     }
 
     @Test
