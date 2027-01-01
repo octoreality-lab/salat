@@ -59,12 +59,14 @@ import androidx.compose.ui.unit.sp
 val Ink = Color.White
 val InkSoft = Color(0xC7FFFFFF)
 val InkFaint = Color(0x73FFFFFF)
-val Glass = Color(0x59101B2D)
+
+/** Translucent grey that stays visible on a night sky and still carries white text on a bright one. */
+val Glass = Color(0x9E465063)
 val Panel = Color(0xFF17243A)
 val PanelRaised = Color(0xFF24334D)
 
 /** Deep shades that carry white text, used on the salat buttons and the widget. */
-val StatusFill = arrayOf(Color(0x4D1A2438), Color(0xF080601B), Color(0xF01D6A84), Color(0xF01F7340))
+val StatusFill = arrayOf(Glass, Color(0xF080601B), Color(0xF01D6A84), Color(0xF01F7340))
 
 /** Brighter shades for marks without text on them, kept apart for color-blind readers. */
 val StatusMark = arrayOf(Color(0xFF55637D), Color(0xFFC99A3C), Color(0xFF2F97B8), Color(0xFF2E8B4A))

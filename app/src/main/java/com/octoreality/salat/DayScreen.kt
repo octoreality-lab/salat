@@ -42,7 +42,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -164,7 +164,7 @@ private fun Salats(store: Store, date: LocalDate, enabled: Boolean) {
     val names = stringArrayResource(R.array.prayers)
     val times = remember(date, store.governorate) { prayerTimes(date, store.governorate) }
     val epochDay = date.toEpochDay()
-    val short = LocalConfiguration.current.screenHeightDp < 480
+    val short = LocalWindowInfo.current.containerDpSize.height < 480.dp
 
     val button: @Composable (Int, Modifier) -> Unit = { prayer, modifier ->
         SalatButton(

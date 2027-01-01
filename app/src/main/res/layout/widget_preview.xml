@@ -4,6 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
+    android:baselineAligned="false"
     android:layoutDirection="rtl"
     android:orientation="horizontal"
     android:padding="8dp"

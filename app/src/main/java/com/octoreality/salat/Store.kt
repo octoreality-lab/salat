@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -30,7 +31,7 @@ class Store(private val context: Context) {
     val profiles = mutableStateListOf<Profile>()
     var current by mutableStateOf(Profile(0, ""))
         private set
-    var defaultId by mutableStateOf(0L)
+    var defaultId by mutableLongStateOf(0L)
         private set
     var governorate by mutableStateOf(GOVERNORATES.first())
         private set
