@@ -65,9 +65,11 @@ class ScreensTest {
         val store = store()
         compose.setContent { App(store, date, sky("2027-01-01T17:05", store)) }
         compose.onNodeWithText("الصبح").assert(hasStateDescription("لم تُؤدَّ"))
-        repeat(3) { compose.onNodeWithText("الصبح").performClick() }
-        repeat(2) { compose.onNodeWithText("الظهر").performClick() }
-        compose.onNodeWithText("العصر").performClick()
+        repeat(4) { compose.onNodeWithText("الصبح").performClick() }
+        repeat(3) { compose.onNodeWithText("الظهر").performClick() }
+        repeat(2) { compose.onNodeWithText("العصر").performClick() }
+        compose.onNodeWithText("المغرب").performClick()
+        compose.onNodeWithText("المغرب").assert(hasStateDescription("قضاء"))
         compose.onNodeWithText("الصبح").assert(hasStateDescription("في المسجد"))
         save("day")
 
@@ -148,7 +150,7 @@ class ScreensTest {
         for (profile in store.profiles.reversed()) {
             store.switchTo(profile)
             for (back in 0L until days) for (prayer in 0 until PRAYERS) {
-                repeat(intArrayOf(0, 1, 1, 2, 2, 3, 3, 3).random(random)) { store.cycle(today.toEpochDay() - back, prayer) }
+                repeat(intArrayOf(0, 1, 2, 2, 3, 3, 4, 4, 4).random(random)) { store.cycle(today.toEpochDay() - back, prayer) }
             }
         }
         compose.setContent { App(store, today, sky("2026-12-27T20:00", store), Screen.DASHBOARD) }
@@ -194,7 +196,7 @@ class ScreensTest {
     @Test
     fun `widget shows today`() {
         val store = store()
-        val packed = listOf(3, 2, 1, 0, 0).foldIndexed(0) { i, day, status -> day or (status shl (i * 2)) }
+        val packed = listOf(4, 3, 2, 1, 0).foldIndexed(0) { i, day, status -> day.withStatus(i, status) }
         compose.setContent {
             Column {
                 for ((width, height) in listOf(340 to 170, 340 to 112, 340 to 76, 250 to 70)) AndroidView(

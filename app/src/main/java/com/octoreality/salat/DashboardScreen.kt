@@ -127,15 +127,15 @@ private class Timeline {
 private fun Legend() {
     val statuses = stringArrayResource(R.array.statuses)
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 18.dp), Arrangement.SpaceEvenly) {
-        for (status in Status.MOSQUE downTo Status.ALONE) LegendEntry(StatusMark[status], statuses[status])
+        for (status in Status.MOSQUE downTo Status.QADA) LegendEntry(StatusMark[status], statuses[status])
         LegendEntry(FridayTile, stringArrayResource(R.array.weekdays)[DayOfWeek.FRIDAY.value - 1])
     }
 }
 
 @Composable
 private fun LegendEntry(color: Color, name: String) = Row(verticalAlignment = Alignment.CenterVertically) {
-    Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(color))
-    Label(name, 16.sp, Modifier.padding(start = 7.dp), color = InkSoft)
+    Box(Modifier.size(11.dp).clip(RoundedCornerShape(3.dp)).background(color))
+    Label(name, 15.sp, Modifier.padding(start = 5.dp), color = InkSoft)
 }
 
 /**
@@ -247,7 +247,7 @@ private fun Graph(
 }
 
 private const val MIN_DAYS = 13L
-private const val ELEVATION = 48.0
+private const val ELEVATION = 57.0
 private const val MAX_TURN = 14.0
 private const val GAP = 0.25f // between two days, in cubes
 
@@ -278,16 +278,16 @@ private class View(size: Size, density: Density, lines: Float) {
             val perV = down / cos(turn) // screen height taken by one step away from the viewer
             val slope = size.width * tan(turn) * down
             val free = size.height - 20.dp.toPx() - slope - lines * perV
-            fun fit(rows: Float) = free / ((4 * rows + 1.9f) * perV - 3 * zy)
+            fun fit(rows: Float) = free / ((4 * rows + 1.9f) * perV - Status.MOSQUE * zy)
             // In a low graph the salats move closer before the cubes get small.
             cube = maxOf(fit(IDEAL_ROWS), min(36.dp.toPx(), fit(CLOSE_ROWS)), min(28.dp.toPx(), fit(LEAST_ROWS))).coerceAtMost(44.dp.toPx())
-            val spacing = ((free + 3 * zy * cube) / (perV * cube) - 1.9f) / 4
+            val spacing = ((free + Status.MOSQUE * zy * cube) / (perV * cube) - 1.9f) / 4
             rows = cube * spacing.coerceIn(LEAST_ROWS, IDEAL_ROWS)
             pitch = cube * (1 + GAP)
             front = -lines - cube * 0.55f
             back = rows * (PRAYERS - 1) + cube * 1.35f
             originX = 14.dp.toPx()
-            val height = slope + (back - front) * perV - 3 * zy * cube
+            val height = slope + (back - front) * perV - Status.MOSQUE * zy * cube
             originY = (size.height + height) / 2 - slope + front * perV
         }
     }
@@ -311,8 +311,8 @@ private class View(size: Size, density: Density, lines: Float) {
 
     private companion object {
         // Distance between two salats, in cubes: a full tower just leaves the one behind it in view.
-        const val IDEAL_ROWS = 3.2f
-        const val CLOSE_ROWS = 2f
+        const val IDEAL_ROWS = 2.8f
+        const val CLOSE_ROWS = 2.2f
         const val LEAST_ROWS = 1.5f
     }
 }

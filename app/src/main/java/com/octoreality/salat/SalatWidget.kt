@@ -61,6 +61,7 @@ class SalatWidget : AppWidgetProvider() {
 
         private val BACKGROUNDS = intArrayOf(
             R.drawable.widget_cell_none,
+            R.drawable.widget_cell_qada,
             R.drawable.widget_cell_alone,
             R.drawable.widget_cell_group,
             R.drawable.widget_cell_mosque,

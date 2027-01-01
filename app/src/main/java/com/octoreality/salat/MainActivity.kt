@@ -20,6 +20,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -55,12 +56,18 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-enum class Screen { DAY, DASHBOARD, SETTINGS }
+enum class Screen { DAY, DASHBOARD, SETTINGS, MOSQUES }
 
 @Composable
 fun App(store: Store, today: LocalDate, sky: Brush, start: Screen = Screen.DAY) {
     var screen by rememberSaveable { mutableStateOf(start) }
-    BackHandler(screen != Screen.DAY) { screen = Screen.DAY }
+    val kept = rememberSaveableStateHolder()
+    fun back() {
+        // The settings stay where they were scrolled to while the mosques are open.
+        if (screen == Screen.SETTINGS) kept.removeState(Screen.SETTINGS)
+        screen = if (screen == Screen.MOSQUES) Screen.SETTINGS else Screen.DAY
+    }
+    BackHandler(screen != Screen.DAY, ::back)
 
     // Arabic only, so right-to-left whatever the phone's language.
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -68,8 +75,9 @@ fun App(store: Store, today: LocalDate, sky: Brush, start: Screen = Screen.DAY) 
             Crossfade(screen, animationSpec = tween(200), label = "screen") {
                 when (it) {
                     Screen.DAY -> DayScreen(store, today, { screen = Screen.DASHBOARD }, { screen = Screen.SETTINGS })
-                    Screen.DASHBOARD -> DashboardScreen(store, today) { screen = Screen.DAY }
-                    Screen.SETTINGS -> SettingsScreen(store) { screen = Screen.DAY }
+                    Screen.DASHBOARD -> DashboardScreen(store, today, ::back)
+                    Screen.SETTINGS -> kept.SaveableStateProvider(it) { SettingsScreen(store, { screen = Screen.MOSQUES }, ::back) }
+                    Screen.MOSQUES -> MosquesScreen(store, ::back)
                 }
             }
         }

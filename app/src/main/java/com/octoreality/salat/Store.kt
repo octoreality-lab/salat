@@ -53,6 +53,11 @@ class Store(private val context: Context) {
     val dashboardProfiles: List<Profile>
         get() = listOf(current) + profiles.filter { it.inDashboard && it.id != current.id }
 
+    val mosques = mutableStateListOf<Mosque>()
+
+    /** The mosque picked for a salat of the current profile, by [visit]. */
+    private val visits = mutableStateMapOf<Long, Long>()
+
     private var ready = false
 
     /** Waits for the load started with the process, normally finished before the first screen needs it. */
@@ -65,6 +70,8 @@ class Store(private val context: Context) {
         governorate = loaded.governorate
         reminder = loaded.reminder
         marks.putAll(loaded.marks)
+        mosques.addAll(loaded.mosques)
+        visits.putAll(loaded.visits)
         ready = true
         // Android drops the alarms and the widget's content when the app is force-stopped.
         refreshWidget()
@@ -142,6 +149,8 @@ class Store(private val context: Context) {
         current = profile
         marks.clear()
         marks.putAll(io.submit<Map<Long, Int>> { db.days(profile.id) }.get())
+        visits.clear()
+        visits.putAll(io.submit<Map<Long, Long>> { db.visits(profile.id) }.get())
     }
 
     fun switchToDefault() = switchTo(profiles.first { it.id == defaultId })
@@ -189,15 +198,41 @@ class Store(private val context: Context) {
         refreshReminder()
     }
 
+    fun mosqueOf(day: Long, prayer: Int): Mosque? = visits[visit(day, prayer)]?.let { id -> mosques.find { it.id == id } }
+
+    /** Remembers the mosque of one salat of the current profile, or forgets it with null. */
+    fun pickMosque(day: Long, prayer: Int, mosque: Mosque?) {
+        if (mosque == null) visits.remove(visit(day, prayer)) else visits[visit(day, prayer)] = mosque.id
+        val profile = current.id
+        io.execute { db.setVisit(profile, day, prayer, mosque?.id) }
+    }
+
+    /** Adds a mosque, or changes it when it already has an id. */
+    fun save(mosque: Mosque): Mosque {
+        if (mosque.id == 0L) return mosque.copy(id = io.submit<Long> { db.addMosque(mosque) }.get()).also(mosques::add)
+        mosques[mosques.indexOfFirst { it.id == mosque.id }] = mosque
+        io.execute { db.changeMosque(mosque) }
+        return mosque
+    }
+
+    /** Its salats stay done in a mosque, without its name. */
+    fun delete(mosque: Mosque) {
+        mosques.removeAll { it.id == mosque.id }
+        visits.values.removeAll { it == mosque.id }
+        io.execute { db.deleteMosque(mosque.id) }
+    }
+
     private class Loaded(
         val profiles: List<Profile>,
         val defaultId: Long,
         val governorate: Governorate,
         val reminder: ReminderTime,
         val marks: Map<Long, Int>,
+        val mosques: List<Mosque>,
+        val visits: Map<Long, Long>,
     )
 
-    private class Db(private val context: Context) : SQLiteOpenHelper(context, "salat.db", null, 2) {
+    private class Db(private val context: Context) : SQLiteOpenHelper(context, "salat.db", null, 4) {
         init {
             setWriteAheadLoggingEnabled(true)
         }
@@ -212,10 +247,30 @@ class Store(private val context: Context) {
             )
             db.execSQL("CREATE TABLE setting (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID")
             db.execSQL("INSERT INTO profile (id, name) VALUES (1, ?)", arrayOf(context.getString(R.string.first_user)))
+            createMosques(db)
+        }
+
+        private fun createMosques(db: SQLiteDatabase) {
+            db.execSQL("CREATE TABLE mosque (id INTEGER PRIMARY KEY, name TEXT NOT NULL, location TEXT NOT NULL, lat REAL, lng REAL)")
+            db.execSQL(
+                "CREATE TABLE visit (profile INTEGER NOT NULL REFERENCES profile(id) ON DELETE CASCADE, " +
+                    "day INTEGER NOT NULL, prayer INTEGER NOT NULL, " +
+                    "mosque INTEGER NOT NULL REFERENCES mosque(id) ON DELETE CASCADE, " +
+                    "PRIMARY KEY (profile, day, prayer)) WITHOUT ROWID",
+            )
         }
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
             if (oldVersion < 2) db.execSQL("ALTER TABLE profile ADD COLUMN $DASHBOARD_COLUMN")
+            if (oldVersion < 3) createMosques(db)
+            if (oldVersion < 4) {
+                // Each salat had two bits, and no status between "not done" and "alone".
+                val salats = (0 until PRAYERS).joinToString(" | ") { prayer ->
+                    val old = "((statuses >> ${prayer * 2}) & 3)"
+                    "(($old + ($old > 0)) << ${prayer * 3})"
+                }
+                db.execSQL("UPDATE day SET statuses = $salats")
+            }
         }
 
         fun load(): Loaded {
@@ -231,7 +286,7 @@ class Store(private val context: Context) {
                 get(REMINDER_SALAT)?.toInt() ?: ReminderTime.USUAL.prayer,
                 get(REMINDER_DELAY)?.toInt() ?: ReminderTime.USUAL.delay,
             )
-            return Loaded(profiles, defaultId, governorate, reminder, days(defaultId))
+            return Loaded(profiles, defaultId, governorate, reminder, days(defaultId), mosques(), visits(defaultId))
         }
 
         fun days(profile: Long): Map<Long, Int> = buildMap {
@@ -247,6 +302,42 @@ class Store(private val context: Context) {
         fun setDay(profile: Long, day: Long, statuses: Int) = writableDatabase.execSQL(
             "INSERT OR REPLACE INTO day VALUES (?, ?, ?)", arrayOf<Any>(profile, day, statuses),
         )
+
+        private fun mosques(): List<Mosque> = buildList {
+            readableDatabase.rawQuery("SELECT id, name, location, lat, lng FROM mosque ORDER BY id", null).use {
+                while (it.moveToNext()) {
+                    val position = if (it.isNull(3) || it.isNull(4)) null else Position(it.getDouble(3), it.getDouble(4))
+                    add(Mosque(it.getLong(0), it.getString(1), it.getString(2), position))
+                }
+            }
+        }
+
+        fun visits(profile: Long): Map<Long, Long> = buildMap {
+            readableDatabase.rawQuery("SELECT day, prayer, mosque FROM visit WHERE profile = $profile", null).use {
+                while (it.moveToNext()) put(visit(it.getLong(0), it.getInt(1)), it.getLong(2))
+            }
+        }
+
+        fun setVisit(profile: Long, day: Long, prayer: Int, mosque: Long?) =
+            if (mosque == null) {
+                writableDatabase.execSQL("DELETE FROM visit WHERE profile = $profile AND day = $day AND prayer = $prayer")
+            } else {
+                writableDatabase.execSQL("INSERT OR REPLACE INTO visit VALUES (?, ?, ?, ?)", arrayOf<Any>(profile, day, prayer, mosque))
+            }
+
+        private fun values(mosque: Mosque) = ContentValues().apply {
+            put("name", mosque.name)
+            put("location", mosque.location)
+            put("lat", mosque.position?.lat)
+            put("lng", mosque.position?.lng)
+        }
+
+        fun addMosque(mosque: Mosque): Long = writableDatabase.insertOrThrow("mosque", null, values(mosque))
+
+        fun changeMosque(mosque: Mosque) =
+            writableDatabase.update("mosque", values(mosque), "id = ?", arrayOf(mosque.id.toString()))
+
+        fun deleteMosque(id: Long) = writableDatabase.execSQL("DELETE FROM mosque WHERE id = ?", arrayOf<Any>(id))
 
         fun addProfile(name: String): Long =
             writableDatabase.insertOrThrow("profile", null, ContentValues().apply { put("name", name) })
@@ -268,6 +359,9 @@ class Store(private val context: Context) {
     }
 
     private companion object {
+        /** One number for a salat of a day. */
+        fun visit(day: Long, prayer: Int): Long = day * 8 + prayer
+
         const val DASHBOARD_COLUMN = "dashboard INTEGER NOT NULL DEFAULT 1"
         const val DEFAULT_PROFILE = "default_profile"
         const val GOVERNORATE = "governorate"

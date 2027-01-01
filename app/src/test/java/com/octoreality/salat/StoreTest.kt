@@ -27,8 +27,7 @@ class StoreTest {
     @Test
     fun `marks, users and settings survive a restart`() {
         open().run {
-            cycle(day, 2)
-            cycle(day, 2)
+            repeat(Status.GROUP) { cycle(day, 2) }
             addProfile("مريم")
             switchTo(profiles[1])
             cycle(day - 1, 0)
@@ -39,14 +38,16 @@ class StoreTest {
         open().run {
             assertEquals("مريم", current.name)
             assertEquals(GOVERNORATES[5], governorate)
-            assertEquals(mapOf(day - 1 to 1), marks.toMap())
+            assertEquals(mapOf(day - 1 to Status.QADA), marks.toMap())
             switchTo(profiles[0])
             assertEquals(Status.GROUP, marks.getValue(day).statusOf(2))
         }
     }
 
     @Test
-    fun `records of version 1 are kept`() {
+    fun `records of the first versions keep their meaning`() {
+        // Two bits for each salat: 1 alone, 2 in a group, 3 in a mosque, here with the fourth one not done.
+        val old = 1 or (2 shl 2) or (3 shl 4) or (0 shl 6) or (2 shl 8)
         context.openOrCreateDatabase("salat.db", Context.MODE_PRIVATE, null).run {
             execSQL("CREATE TABLE profile (id INTEGER PRIMARY KEY, name TEXT NOT NULL)")
             execSQL(
@@ -55,7 +56,7 @@ class StoreTest {
             )
             execSQL("CREATE TABLE setting (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID")
             execSQL("INSERT INTO profile VALUES (1, 'زياد'), (2, 'مريم')")
-            execSQL("INSERT INTO day VALUES (1, $day, 3), (2, $day, 2)")
+            execSQL("INSERT INTO day VALUES (1, $day, 1023), (2, $day, $old), (2, $day - 1, 0)")
             execSQL("INSERT INTO setting VALUES ('default_profile', '2')")
             version = 1
             close()
@@ -63,8 +64,51 @@ class StoreTest {
         open().run {
             assertEquals(listOf("زياد", "مريم"), profiles.map { it.name })
             assertEquals("مريم", current.name)
-            assertEquals(mapOf(day to 2), marks.toMap())
+            assertEquals(2, marks.size)
+            assertEquals(
+                listOf(Status.ALONE, Status.GROUP, Status.MOSQUE, Status.NONE, Status.GROUP),
+                List(PRAYERS) { marks.getValue(day).statusOf(it) },
+            )
+            assertEquals(0, marks.getValue(day - 1))
             assertEquals(listOf("مريم", "زياد"), dashboardProfiles.map { it.name })
+            pickMosque(day, 0, save(Mosque(name = "الزيتونة")))
+            settle()
+        }
+        open().run {
+            assertEquals("الزيتونة", mosqueOf(day, 0)?.name)
+            switchTo(profiles[0])
+            assertEquals(List(PRAYERS) { Status.MOSQUE }, List(PRAYERS) { marks.getValue(day).statusOf(it) })
+        }
+    }
+
+    @Test
+    fun `mosques are kept with the salats done there`() {
+        val place = Position(36.79731, 10.17111)
+        open().run {
+            val first = save(Mosque(name = "الزيتونة", location = "المدينة العتيقة", position = place))
+            val second = save(Mosque(position = place))
+            pickMosque(day, 0, first)
+            pickMosque(day, 4, second)
+            pickMosque(day - 1, 4, second)
+            pickMosque(day - 1, 4, null)
+            save(first.copy(name = "جامع الزيتونة", position = null))
+            addProfile("مريم")
+            switchTo(profiles[1])
+            assertEquals(null, mosqueOf(day, 0))
+            settle()
+        }
+        open().run {
+            assertEquals(Mosque(1, "جامع الزيتونة", "المدينة العتيقة"), mosqueOf(day, 0))
+            assertEquals("\u206636.79731, 10.17111\u2069", mosqueOf(day, 4)?.title)
+            assertEquals(null, mosqueOf(day - 1, 4))
+            delete(mosques[0])
+            assertEquals(null, mosqueOf(day, 0))
+            settle()
+        }
+        open().run {
+            assertEquals(listOf(Mosque(2, position = place)), mosques.toList())
+            assertEquals(null, mosqueOf(day, 0))
+            assertEquals(2L, mosqueOf(day, 4)?.id)
         }
     }
 
@@ -109,7 +153,7 @@ class StoreTest {
             latch.await()
             assertEquals(0, marks.size)
             switchTo(profiles[0])
-            assertEquals(Status.ALONE, marks.getValue(day).statusOf(4))
+            assertEquals(Status.QADA, marks.getValue(day).statusOf(4))
         }
     }
 }

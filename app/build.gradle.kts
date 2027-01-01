@@ -19,8 +19,8 @@ android {
         applicationId = "com.octoreality.salat"
         minSdk = 26
         targetSdk = 37
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "1.3"
     }
 
     androidResources {
@@ -49,6 +49,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {
@@ -66,6 +67,7 @@ android {
             it.maxParallelForks = 3
             // With -Pscreens the tests also save a picture of every screen to build/screens.
             it.systemProperty("roborazzi.test.record", providers.gradleProperty("screens").isPresent)
+            it.systemProperty("salat.realMap", providers.gradleProperty("realMap").isPresent)
         }
     }
 }

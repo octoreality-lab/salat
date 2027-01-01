@@ -14,12 +14,7 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.maxLengthTrim
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,7 +31,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringArrayResource
@@ -47,14 +41,9 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-
-private const val NAME_LENGTH = 24
-private val DeleteFill = Color(0xFF7A2F35)
 
 private sealed interface Editing {
     data object New : Editing
@@ -62,10 +51,11 @@ private sealed interface Editing {
 }
 
 @Composable
-fun SettingsScreen(store: Store, back: () -> Unit) {
+fun SettingsScreen(store: Store, openMosques: () -> Unit, back: () -> Unit) {
     var editing by remember { mutableStateOf<Editing?>(null) }
     var placesOpen by remember { mutableStateOf(false) }
     var reminderOpen by remember { mutableStateOf(false) }
+    var aboutOpen by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize().systemBarsPadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 560.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
@@ -79,13 +69,7 @@ fun SettingsScreen(store: Store, back: () -> Unit) {
                     makeDefault = { store.makeDefault(profile) },
                     edit = { editing = Editing.Existing(profile) },
                 )
-                Row(
-                    Modifier.fillMaxWidth().tappable { editing = Editing.New }.padding(horizontal = 20.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Canvas(Modifier.size(18.dp), PlusIcon)
-                    Label(stringResource(R.string.add_user), 18.sp, Modifier.padding(start = 16.dp))
-                }
+                AddRow(stringResource(R.string.add_user), Modifier.padding(horizontal = 20.dp)) { editing = Editing.New }
             }
 
             if (store.profiles.size > 1) {
@@ -125,6 +109,13 @@ fun SettingsScreen(store: Store, back: () -> Unit) {
                     Canvas(Modifier.size(12.dp), DownIcon)
                 }
             }
+
+            Box(Modifier.padding(top = 28.dp)) {
+                Card {
+                    LinkRow(stringResource(R.string.mosques), openMosques)
+                    LinkRow(stringResource(R.string.about)) { aboutOpen = true }
+                }
+            }
         }
     }
 
@@ -145,6 +136,31 @@ fun SettingsScreen(store: Store, back: () -> Unit) {
             store.remindAt(it)
             reminderOpen = false
         }
+    }
+
+    Sheet(aboutOpen, { aboutOpen = false }) { About() }
+}
+
+@Composable
+private fun LinkRow(name: String, onTap: () -> Unit) = Row(
+    Modifier.fillMaxWidth().tappable(onTap = onTap).padding(horizontal = 20.dp, vertical = 16.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Label(name, 19.sp, Modifier.weight(1f))
+    Canvas(Modifier.size(14.dp), LeftIcon)
+}
+
+@Composable
+private fun About() {
+    val facts = listOf(
+        R.string.app to stringResource(R.string.app_name),
+        R.string.app_id to BuildConfig.APPLICATION_ID,
+        R.string.version to BuildConfig.VERSION_NAME,
+        R.string.build to BuildConfig.VERSION_CODE.toString(),
+    )
+    for ((name, value) in facts) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Label(stringResource(name), 17.sp, Modifier.weight(1f), color = InkSoft)
+        Label(value, 18.sp)
     }
 }
 
@@ -178,19 +194,8 @@ private fun Choice(name: String, selected: Boolean, modifier: Modifier, onPick: 
 ) { Label(name, 18.sp, color = if (selected) Panel else Ink, align = TextAlign.Center) }
 
 @Composable
-fun TopBar(title: String, back: () -> Unit) =
-    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 24.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(stringResource(R.string.back), onTap = back, icon = RightIcon)
-        Label(title, 26.sp, Modifier.padding(start = 4.dp))
-    }
-
-@Composable
 private fun Section(title: String) =
     Label(title, 16.sp, Modifier.padding(start = 28.dp, end = 28.dp, top = 28.dp, bottom = 10.dp), color = InkSoft)
-
-@Composable
-private fun Card(content: @Composable () -> Unit) =
-    Column(Modifier.padding(horizontal = 20.dp).clip(RoundedCornerShape(24.dp)).background(Glass).padding(vertical = 4.dp)) { content() }
 
 @Composable
 private fun UserRow(profile: Profile, isDefault: Boolean, makeDefault: () -> Unit, edit: () -> Unit) =
@@ -202,11 +207,7 @@ private fun UserRow(profile: Profile, isDefault: Boolean, makeDefault: () -> Uni
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Canvas(Modifier.size(20.dp)) {
-                val stroke = 1.8.dp.toPx()
-                drawCircle(if (isDefault) Ink else InkFaint, (size.minDimension - stroke) / 2, style = Stroke(stroke))
-                if (isDefault) drawCircle(Ink, size.minDimension * .25f)
-            }
+            Radio(isDefault)
             Label(profile.name, 19.sp, Modifier.padding(start = 14.dp))
         }
         val description = "${stringResource(R.string.edit_user)} ${profile.name}"
@@ -249,14 +250,9 @@ private fun UserEditor(store: Store, target: Editing, close: () -> Unit) {
     val focusManager = LocalFocusManager.current
 
     if (confirming && profile != null) {
-        Label(stringResource(R.string.delete_user, profile.name), 21.sp)
-        Label(stringResource(R.string.delete_user_detail), 16.sp, Modifier.padding(top = 6.dp, bottom = 20.dp), color = InkSoft)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Action(stringResource(R.string.delete), Modifier.weight(1f), DeleteFill) {
-                store.delete(profile)
-                close()
-            }
-            Action(stringResource(R.string.cancel), Modifier.weight(1f)) { confirming = false }
+        ConfirmDelete(profile.name, stringResource(R.string.delete_user_detail), { confirming = false }) {
+            store.delete(profile)
+            close()
         }
         return
     }
@@ -271,22 +267,7 @@ private fun UserEditor(store: Store, target: Editing, close: () -> Unit) {
 
     LaunchedEffect(target) { if (profile == null) focus.requestFocus() }
     Label(stringResource(R.string.user_name), 16.sp, color = InkSoft)
-    BasicTextField(
-        state = name,
-        inputTransformation = InputTransformation.maxLengthTrim(NAME_LENGTH),
-        modifier = Modifier
-            .padding(top = 8.dp, bottom = 20.dp)
-            .fillMaxWidth()
-            .focusRequester(focus)
-            .clip(RoundedCornerShape(16.dp))
-            .background(PanelRaised)
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        lineLimits = TextFieldLineLimits.SingleLine,
-        textStyle = TextStyle(color = Ink, fontSize = 20.sp, fontFamily = Messiri),
-        cursorBrush = SolidColor(Ink),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-        onKeyboardAction = { save() },
-    )
+    Field(name, Modifier.padding(top = 8.dp, bottom = 20.dp).focusRequester(focus)) { save() }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Action(stringResource(R.string.save), Modifier.weight(1f), StatusFill[Status.MOSQUE], enabled = name.text.isNotBlank()) { save() }
         if (profile != null && store.profiles.size > 1) {
