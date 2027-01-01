@@ -64,6 +64,7 @@
     <string name="switch_user">تغيير المستخدم</string>
 
     <string name="default_user">المستخدم الافتراضي</string>
+    <string name="show_in_dashboard">الظهور في لوحة المتابعة</string>
     <string name="add_user">إضافة مستخدم</string>
     <string name="edit_user">تعديل المستخدم</string>
     <string name="user_name">الاسم</string>
@@ -75,6 +76,21 @@
     <string name="delete_user_detail">سيُحذف سجل صلواته نهائيًا.</string>
     <string name="governorate">الولاية</string>
     <string name="times_method">الأوقات محسوبة وفق طريقة المعهد الوطني للرصد الجوي</string>
+
+    <string name="reminder">التذكير بتسجيل الصلوات</string>
+    <string name="reminder_time">%1$s بعد %2$s</string>
+    <string name="after">بعد</string>
+    <!-- Same order as ReminderTime.DELAYS. -->
+    <string-array name="reminder_delays">
+        <item>15 دقيقة</item>
+        <item>30 دقيقة</item>
+        <item>45 دقيقة</item>
+        <item>ساعة</item>
+        <item>ساعة ونصف</item>
+        <item>ساعتان</item>
+    </string-array>
+    <string name="reminder_title">سجّل صلوات اليوم</string>
+    <string name="reminder_text">لم تُسجَّل بعد: %1$s</string>
 
     <string name="widget_label">صلوات اليوم</string>
     <string name="widget_description">صلوات اليوم للمستخدم الافتراضي</string>

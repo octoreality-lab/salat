@@ -12,8 +12,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.filterToOne
 import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -21,6 +26,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -67,10 +74,15 @@ class ScreensTest {
         compose.onNodeWithText("الجمعة").performClick()
         compose.waitForIdle()
         save("calendar")
+        compose.onNodeWithText("14").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("الشهر التالي").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("الشهر السابق").performClick()
         compose.onNodeWithText("14").performClick()
-        compose.onNodeWithText("الخميس").assertExists()
-        compose.onNodeWithText("الظهر").performClick()
-        compose.onNodeWithText("الظهر").assert(hasStateDescription("لم تُؤدَّ"))
+        compose.onNodeWithText("الاثنين").assertExists()
+        compose.onNodeWithText("العودة إلى اليوم").performClick()
+        compose.onRoot().performTouchInput { swipeRight() }
+        compose.onNodeWithText("السبت").assertExists()
+        compose.onAllNodesWithText("الظهر").filterToOne(isNotEnabled()).performClick().assert(hasStateDescription("لم تُؤدَّ"))
         save("future")
         compose.onNodeWithText("العودة إلى اليوم").performClick()
         compose.onNodeWithText("الجمعة").assertExists()
@@ -96,12 +108,20 @@ class ScreensTest {
         compose.setContent { App(store, date, sky("2027-06-21T12:30", store)) }
         save("noon")
         compose.onNodeWithContentDescription("الإعدادات").performClick()
+        compose.onAllNodesWithText("مريم")[1].performClick().assertIsOff()
         save("settings")
         compose.onNodeWithText("تونس").performClick()
         compose.waitForIdle()
         save("governorates")
         compose.onNodeWithText("صفاقس").performClick()
-        compose.onNodeWithContentDescription("تعديل المستخدم مريم").performClick()
+        compose.onNodeWithText("ساعة بعد العشاء").performScrollTo().performClick()
+        compose.waitForIdle()
+        save("reminder")
+        compose.onNodeWithText("30 دقيقة").performClick()
+        compose.onNodeWithText("المغرب").performClick()
+        compose.onNodeWithText("حفظ").performClick()
+        compose.onNodeWithText("30 دقيقة بعد المغرب").assertExists()
+        compose.onNodeWithContentDescription("تعديل المستخدم مريم").performScrollTo().performClick()
         compose.waitForIdle()
         save("user")
     }
@@ -115,15 +135,21 @@ class ScreensTest {
         compose.onNodeWithText("العشاء").assertIsDisplayed()
         save("sideways")
         compose.onNodeWithText("الجمعة").performClick()
+        compose.onNodeWithContentDescription("الشهر السابق").performClick()
         compose.onNodeWithText("31").performScrollTo().performClick()
-        compose.onNodeWithText("الأحد").assertExists()
+        compose.onNodeWithText("الخميس").assertExists()
     }
 
-    private fun showDashboard(today: LocalDate = LocalDate.of(2026, 12, 27), days: Long = 60) {
+    private fun showDashboard(today: LocalDate = LocalDate.of(2026, 12, 27), days: Long = 60, users: List<String> = listOf("أنا")) {
         val store = store()
         val random = Random(4)
-        for (back in 0L until days) for (prayer in 0 until PRAYERS) {
-            repeat(intArrayOf(0, 1, 1, 2, 2, 3, 3, 3).random(random)) { store.cycle(today.toEpochDay() - back, prayer) }
+        store.rename(store.current, users[0])
+        users.drop(1).forEach(store::addProfile)
+        for (profile in store.profiles.reversed()) {
+            store.switchTo(profile)
+            for (back in 0L until days) for (prayer in 0 until PRAYERS) {
+                repeat(intArrayOf(0, 1, 1, 2, 2, 3, 3, 3).random(random)) { store.cycle(today.toEpochDay() - back, prayer) }
+            }
         }
         compose.setContent { App(store, today, sky("2026-12-27T20:00", store), Screen.DASHBOARD) }
         compose.waitForIdle()
@@ -134,7 +160,7 @@ class ScreensTest {
         showDashboard()
         save("dashboard")
         repeat(3) {
-            compose.onNodeWithContentDescription("لوحة المتابعة").performTouchInput { swipeLeft(right - 40, left + 40, 400) }
+            compose.onNodeWithContentDescription("لوحة المتابعة أنا").performTouchInput { swipeLeft(right - 40, left + 40, 400) }
             compose.waitForIdle()
         }
         save("dashboard_back")
@@ -155,14 +181,25 @@ class ScreensTest {
     }
 
     @Test
+    fun `graphs of several users are stacked and scroll together`() {
+        showDashboard(users = listOf("زياد", "مريم", "يوسف"))
+        save("dashboard_users")
+        compose.onNodeWithContentDescription("لوحة المتابعة زياد").performTouchInput { swipeLeft(right - 40, left + 40, 400) }
+        compose.onNodeWithContentDescription("لوحة المتابعة زياد").performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("لوحة المتابعة يوسف").assertIsDisplayed()
+        save("dashboard_users_down")
+    }
+
+    @Test
     fun `widget shows today`() {
         val store = store()
         val packed = listOf(3, 2, 1, 0, 0).foldIndexed(0) { i, day, status -> day or (status shl (i * 2)) }
         compose.setContent {
             Column {
-                for ((height, showDate) in listOf(140 to true, 76 to false)) AndroidView(
-                    { SalatWidget.views(context, store, date, packed, showDate).apply(it, FrameLayout(it)) },
-                    Modifier.padding(10.dp).size(340.dp, height.dp),
+                for ((width, height) in listOf(340 to 170, 340 to 112, 340 to 76, 250 to 70)) AndroidView(
+                    { SalatWidget.views(context, store, date, packed, width, height).apply(it, FrameLayout(it)) },
+                    Modifier.padding(10.dp).size(width.dp, height.dp),
                 )
             }
         }

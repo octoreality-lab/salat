@@ -5,16 +5,19 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 
-data class Profile(val id: Long, val name: String)
+data class Profile(val id: Long, val name: String, val inDashboard: Boolean = true)
 
 fun today(): LocalDate = LocalDate.now(TUNIS)
 
@@ -36,8 +39,19 @@ class Store(private val context: Context) {
     var governorate by mutableStateOf(GOVERNORATES.first())
         private set
 
+    var reminder by mutableStateOf(ReminderTime.USUAL)
+        private set
+
     /** Epoch day to packed statuses, for the current profile. */
     val marks = mutableStateMapOf<Long, Int>()
+
+    /** Goes up when the widget changes a profile that is not the current one. */
+    var outsideChanges by mutableIntStateOf(0)
+        private set
+
+    /** The current profile, then the others chosen in the settings. */
+    val dashboardProfiles: List<Profile>
+        get() = listOf(current) + profiles.filter { it.inDashboard && it.id != current.id }
 
     private var ready = false
 
@@ -49,8 +63,12 @@ class Store(private val context: Context) {
         defaultId = loaded.defaultId
         current = loaded.profiles.first { it.id == loaded.defaultId }
         governorate = loaded.governorate
+        reminder = loaded.reminder
         marks.putAll(loaded.marks)
         ready = true
+        // Android drops the alarms and the widget's content when the app is force-stopped.
+        refreshWidget()
+        refreshReminder()
     }
 
     /** Moves one salat of the current profile to its next status. */
@@ -60,7 +78,7 @@ class Store(private val context: Context) {
         if (profile == current.id) marks[day] = packed
         io.execute {
             db.setDay(profile, day, packed)
-            if (profile == defaultId && day == today().toEpochDay()) SalatWidget.render(context, this, packed)
+            if (profile == defaultId && day == today().toEpochDay()) showToday(packed)
         }
     }
 
@@ -74,10 +92,41 @@ class Store(private val context: Context) {
             io.execute {
                 val packed = db.day(profile, day).withNextStatus(prayer)
                 db.setDay(profile, day, packed)
-                SalatWidget.render(context, this, packed)
+                showToday(packed)
                 done()
             }
+            outsideChanges++
         }
+    }
+
+    /** All days of a profile, straight from the database. */
+    suspend fun marksOf(profile: Profile): Map<Long, Int> = withContext(io.asCoroutineDispatcher()) { db.days(profile.id) }
+
+    /** Today changed for the default profile. */
+    private fun showToday(packed: Int) {
+        SalatWidget.render(context, this, packed)
+        Reminder.update(context, reminder, packed)
+    }
+
+    /** Sets the next daily reminder. With [due], it is time to show the one of today. */
+    fun refreshReminder(due: Boolean = false, done: () -> Unit = {}) {
+        val profile = defaultId
+        val place = governorate
+        val time = reminder
+        io.execute {
+            if (due) Reminder.show(context, time, db.day(profile, today().toEpochDay()))
+            Reminder.schedule(context, time, place)
+            done()
+        }
+    }
+
+    fun remindAt(time: ReminderTime) {
+        reminder = time
+        io.execute {
+            db.set(REMINDER_SALAT, time.prayer.toString())
+            db.set(REMINDER_DELAY, time.delay.toString())
+        }
+        refreshReminder()
     }
 
     fun refreshWidget(done: () -> Unit = {}) {
@@ -103,11 +152,19 @@ class Store(private val context: Context) {
     }
 
     fun rename(profile: Profile, name: String) {
-        val renamed = profile.copy(name = name)
-        profiles[profiles.indexOfFirst { it.id == profile.id }] = renamed
-        if (current.id == profile.id) current = renamed
+        replace(profile.copy(name = name))
         io.execute { db.rename(profile.id, name) }
         refreshWidget()
+    }
+
+    fun showInDashboard(profile: Profile, shown: Boolean) {
+        replace(profile.copy(inDashboard = shown))
+        io.execute { db.showInDashboard(profile.id, shown) }
+    }
+
+    private fun replace(profile: Profile) {
+        profiles[profiles.indexOfFirst { it.id == profile.id }] = profile
+        if (current.id == profile.id) current = profile
     }
 
     /** The last profile is never deleted; the default moves to the first remaining one if needed. */
@@ -129,16 +186,18 @@ class Store(private val context: Context) {
         governorate = place
         io.execute { db.set(GOVERNORATE, place.id) }
         refreshWidget()
+        refreshReminder()
     }
 
     private class Loaded(
         val profiles: List<Profile>,
         val defaultId: Long,
         val governorate: Governorate,
+        val reminder: ReminderTime,
         val marks: Map<Long, Int>,
     )
 
-    private class Db(private val context: Context) : SQLiteOpenHelper(context, "salat.db", null, 1) {
+    private class Db(private val context: Context) : SQLiteOpenHelper(context, "salat.db", null, 2) {
         init {
             setWriteAheadLoggingEnabled(true)
         }
@@ -146,27 +205,33 @@ class Store(private val context: Context) {
         override fun onConfigure(db: SQLiteDatabase) = db.setForeignKeyConstraintsEnabled(true)
 
         override fun onCreate(db: SQLiteDatabase) {
-            db.execSQL("CREATE TABLE profile (id INTEGER PRIMARY KEY, name TEXT NOT NULL)")
+            db.execSQL("CREATE TABLE profile (id INTEGER PRIMARY KEY, name TEXT NOT NULL, $DASHBOARD_COLUMN)")
             db.execSQL(
                 "CREATE TABLE day (profile INTEGER NOT NULL REFERENCES profile(id) ON DELETE CASCADE, " +
                     "day INTEGER NOT NULL, statuses INTEGER NOT NULL, PRIMARY KEY (profile, day)) WITHOUT ROWID",
             )
             db.execSQL("CREATE TABLE setting (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID")
-            db.execSQL("INSERT INTO profile VALUES (1, ?)", arrayOf(context.getString(R.string.first_user)))
+            db.execSQL("INSERT INTO profile (id, name) VALUES (1, ?)", arrayOf(context.getString(R.string.first_user)))
         }
 
-        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+            if (oldVersion < 2) db.execSQL("ALTER TABLE profile ADD COLUMN $DASHBOARD_COLUMN")
+        }
 
         fun load(): Loaded {
             val profiles = buildList {
-                readableDatabase.rawQuery("SELECT id, name FROM profile ORDER BY id", null).use {
-                    while (it.moveToNext()) add(Profile(it.getLong(0), it.getString(1)))
+                readableDatabase.rawQuery("SELECT id, name, dashboard FROM profile ORDER BY id", null).use {
+                    while (it.moveToNext()) add(Profile(it.getLong(0), it.getString(1), it.getInt(2) != 0))
                 }
             }
             val defaultId = get(DEFAULT_PROFILE)?.toLong()?.takeIf { id -> profiles.any { it.id == id } }
                 ?: profiles.first().id
             val governorate = get(GOVERNORATE).let { id -> GOVERNORATES.find { it.id == id } } ?: GOVERNORATES.first()
-            return Loaded(profiles, defaultId, governorate, days(defaultId))
+            val reminder = ReminderTime(
+                get(REMINDER_SALAT)?.toInt() ?: ReminderTime.USUAL.prayer,
+                get(REMINDER_DELAY)?.toInt() ?: ReminderTime.USUAL.delay,
+            )
+            return Loaded(profiles, defaultId, governorate, reminder, days(defaultId))
         }
 
         fun days(profile: Long): Map<Long, Int> = buildMap {
@@ -189,6 +254,9 @@ class Store(private val context: Context) {
         fun rename(id: Long, name: String) =
             writableDatabase.execSQL("UPDATE profile SET name = ? WHERE id = ?", arrayOf<Any>(name, id))
 
+        fun showInDashboard(id: Long, shown: Boolean) =
+            writableDatabase.execSQL("UPDATE profile SET dashboard = ? WHERE id = ?", arrayOf<Any>(if (shown) 1 else 0, id))
+
         fun delete(id: Long) = writableDatabase.execSQL("DELETE FROM profile WHERE id = ?", arrayOf<Any>(id))
 
         private fun get(name: String): String? =
@@ -200,7 +268,10 @@ class Store(private val context: Context) {
     }
 
     private companion object {
+        const val DASHBOARD_COLUMN = "dashboard INTEGER NOT NULL DEFAULT 1"
         const val DEFAULT_PROFILE = "default_profile"
         const val GOVERNORATE = "governorate"
+        const val REMINDER_SALAT = "reminder_salat"
+        const val REMINDER_DELAY = "reminder_delay"
     }
 }

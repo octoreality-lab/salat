@@ -8,7 +8,8 @@ An offline Android app, in Arabic, to track the five daily salats with the times
 | Data on the phone (SQLite) | `Store.kt` |
 | Main screen and calendar | `DayScreen.kt`, `Calendar.kt` |
 | Dashboard | `DashboardScreen.kt` |
-| Users, default user, governorate | `SettingsScreen.kt` |
+| Users, default user, dashboard users, governorate, reminder time | `SettingsScreen.kt` |
+| Daily reminder | `Reminder.kt` |
 | Background | `Sky.kt` |
 | Home screen widget | `SalatWidget.kt` |
 

@@ -5,22 +5,27 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.rememberScrollableState
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,6 +53,8 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
+import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -67,13 +74,54 @@ private val GroundTile = Color(0xFF2E3D5C)
 private val FridayBand = Color(0xFF453C78)
 private val FridayTile = Color(0xFF6A5CB0)
 
+/** One graph per user, the current one on top. All of them show the same days and scroll together. */
 @Composable
-fun DashboardScreen(store: Store, today: LocalDate, back: () -> Unit) =
+fun DashboardScreen(store: Store, today: LocalDate, back: () -> Unit) {
+    val users = store.dashboardProfiles
+    val marks = users.map { key(it.id) { marksOf(store, it) } }
+    val firstDay = minOf(marks.mapNotNull { it.keys.minOrNull() }.minOrNull() ?: Long.MAX_VALUE, today.toEpochDay() - MIN_DAYS)
+    val timeline = remember { Timeline() }
+
+    // The cubes pile up once when the screen opens.
+    val rise = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { rise.animateTo(1f, tween(700, easing = LinearEasing)) }
+
     Column(Modifier.fillMaxSize().background(Dusk).systemBarsPadding()) {
         TopBar(stringResource(R.string.dashboard), back)
-        Graph(store.marks, today, Modifier.weight(1f).fillMaxWidth())
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            // With several users, the next graph shows enough to invite scrolling down.
+            val height = if (users.size == 1) maxHeight else max(maxHeight * 0.74f, min(maxHeight, 430.dp))
+            LazyColumn(Modifier.fillMaxSize().scrollable(timeline.scrolling, Orientation.Horizontal)) {
+                items(users.size, { users[it].id }) { index ->
+                    Column(Modifier.fillMaxWidth().height(height)) {
+                        if (store.profiles.size > 1) Label(users[index].name, 21.sp, Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp))
+                        Graph(users[index].name, marks[index], firstDay, today.toEpochDay(), timeline, { rise.value }, Modifier.weight(1f).fillMaxWidth())
+                    }
+                }
+            }
+        }
         Legend()
     }
+}
+
+/** The days of [user]: live for the current one, read when the screen opens for the others. */
+@Composable
+private fun marksOf(store: Store, user: Profile): Map<Long, Int> =
+    if (user.id == store.current.id) store.marks
+    else produceState(emptyMap<Long, Int>(), store.outsideChanges) { value = store.marksOf(user) }.value
+
+/** How far the days are pushed to the left, in pixels. Zero shows today. */
+private class Timeline {
+    var offset by mutableFloatStateOf(0f)
+        private set
+    var end = 0f
+
+    val scrolling = ScrollableState { delta ->
+        val before = offset
+        offset = (offset - delta).coerceIn(0f, end)
+        before - offset
+    }
+}
 
 @Composable
 private fun Legend() {
@@ -95,32 +143,23 @@ private fun LegendEntry(color: Color, name: String) = Row(verticalAlignment = Al
  * scroll; the five salats lie one behind the other. Each level of a status is one cube.
  */
 @Composable
-private fun Graph(marks: Map<Long, Int>, today: LocalDate, modifier: Modifier) {
+private fun Graph(
+    user: String,
+    marks: Map<Long, Int>,
+    firstDay: Long,
+    lastDay: Long,
+    timeline: Timeline,
+    rise: () -> Float,
+    modifier: Modifier,
+) {
     val prayers = stringArrayResource(R.array.prayers)
     val months = stringArrayResource(R.array.months)
-    val description = stringResource(R.string.dashboard)
+    val description = "${stringResource(R.string.dashboard)} $user"
     val text = rememberTextMeasurer(cacheSize = 64)
-
-    val lastDay = today.toEpochDay()
-    val firstDay = remember(marks, today) { minOf(marks.keys.minOrNull() ?: lastDay, lastDay - MIN_DAYS) }
-
-    // How far the days are pushed to the left, in pixels. Zero shows today.
-    var scroll by remember { mutableFloatStateOf(0f) }
-    var maxScroll by remember { mutableFloatStateOf(0f) }
-    val scrollable = rememberScrollableState { delta ->
-        val before = scroll
-        scroll = (scroll - delta).coerceIn(0f, maxScroll)
-        before - scroll
-    }
-
-    // The cubes pile up once when the screen opens.
-    val rise = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { rise.animateTo(1f, tween(700, easing = LinearEasing)) }
 
     Box(
         modifier
             .clipToBounds()
-            .scrollable(scrollable, Orientation.Horizontal)
             .semantics { contentDescription = description }
             .drawWithCache {
                 val names = prayers.map { text.measure(it, TextStyle(color = Ink, fontSize = 20.sp, fontFamily = Messiri)) }
@@ -133,15 +172,15 @@ private fun Graph(marks: Map<Long, Int>, today: LocalDate, modifier: Modifier) {
 
                 // The oldest day can be brought fully into view in the back row too.
                 val oldest = view.x((lastDay - firstDay) * view.pitch + view.cube, view.back)
-                maxScroll = (oldest + view.pitch - namesFrom).coerceAtLeast(0f)
+                timeline.end = (oldest + view.pitch - namesFrom).coerceAtLeast(0f)
 
                 // Days fade out before they reach the salat names.
                 val fade = view.pitch * 0.5f
                 val fridayBand = Brush.horizontalGradient(listOf(FridayBand, FridayBand.copy(alpha = 0f)), namesFrom - fade, namesFrom)
 
                 onDrawBehind {
-                    val shift = -scroll / view.ux
-                    val progress = rise.value
+                    val shift = -timeline.offset / view.ux
+                    val progress = rise()
                     fun left(day: Long) = (lastDay - day) * view.pitch + shift
                     fun alpha(day: Long, v: Float) =
                         ((namesFrom - view.x(left(day) + view.cube, v + view.cube)) / fade).coerceIn(0f, 1f)
@@ -239,9 +278,9 @@ private class View(size: Size, density: Density, lines: Float) {
             val perV = down / cos(turn) // screen height taken by one step away from the viewer
             val slope = size.width * tan(turn) * down
             val free = size.height - 20.dp.toPx() - slope - lines * perV
-            val ideal = free / ((4 * IDEAL_ROWS + 1.9f) * perV - 3 * zy)
-            val smallest = free / ((4 * LEAST_ROWS + 1.9f) * perV - 3 * zy)
-            cube = ideal.coerceIn(min(28.dp.toPx(), smallest), 44.dp.toPx())
+            fun fit(rows: Float) = free / ((4 * rows + 1.9f) * perV - 3 * zy)
+            // In a low graph the salats move closer before the cubes get small.
+            cube = maxOf(fit(IDEAL_ROWS), min(36.dp.toPx(), fit(CLOSE_ROWS)), min(28.dp.toPx(), fit(LEAST_ROWS))).coerceAtMost(44.dp.toPx())
             val spacing = ((free + 3 * zy * cube) / (perV * cube) - 1.9f) / 4
             rows = cube * spacing.coerceIn(LEAST_ROWS, IDEAL_ROWS)
             pitch = cube * (1 + GAP)
@@ -273,6 +312,7 @@ private class View(size: Size, density: Density, lines: Float) {
     private companion object {
         // Distance between two salats, in cubes: a full tower just leaves the one behind it in view.
         const val IDEAL_ROWS = 3.2f
+        const val CLOSE_ROWS = 2f
         const val LEAST_ROWS = 1.5f
     }
 }

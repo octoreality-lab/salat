@@ -46,6 +46,44 @@ class StoreTest {
     }
 
     @Test
+    fun `records of version 1 are kept`() {
+        context.openOrCreateDatabase("salat.db", Context.MODE_PRIVATE, null).run {
+            execSQL("CREATE TABLE profile (id INTEGER PRIMARY KEY, name TEXT NOT NULL)")
+            execSQL(
+                "CREATE TABLE day (profile INTEGER NOT NULL REFERENCES profile(id) ON DELETE CASCADE, " +
+                    "day INTEGER NOT NULL, statuses INTEGER NOT NULL, PRIMARY KEY (profile, day)) WITHOUT ROWID",
+            )
+            execSQL("CREATE TABLE setting (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID")
+            execSQL("INSERT INTO profile VALUES (1, 'زياد'), (2, 'مريم')")
+            execSQL("INSERT INTO day VALUES (1, $day, 3), (2, $day, 2)")
+            execSQL("INSERT INTO setting VALUES ('default_profile', '2')")
+            version = 1
+            close()
+        }
+        open().run {
+            assertEquals(listOf("زياد", "مريم"), profiles.map { it.name })
+            assertEquals("مريم", current.name)
+            assertEquals(mapOf(day to 2), marks.toMap())
+            assertEquals(listOf("مريم", "زياد"), dashboardProfiles.map { it.name })
+        }
+    }
+
+    @Test
+    fun `the dashboard shows the current user first, then the chosen ones`() {
+        open().run {
+            addProfile("مريم")
+            addProfile("يوسف")
+            showInDashboard(profiles[1], false)
+            switchTo(profiles[2])
+            assertEquals(listOf(3L, 1L), dashboardProfiles.map { it.id })
+            switchTo(profiles[1])
+            assertEquals(listOf(2L, 1L, 3L), dashboardProfiles.map { it.id })
+            settle()
+        }
+        assertEquals(listOf(true, false, true), open().profiles.map { it.inDashboard })
+    }
+
+    @Test
     fun `deleting the default user moves to another and removes the history`() {
         open().run {
             addProfile("مريم")

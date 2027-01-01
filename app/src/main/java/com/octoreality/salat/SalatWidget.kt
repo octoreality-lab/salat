@@ -9,11 +9,15 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import java.time.LocalDate
 
-/** Today's five salats for the default profile. A tap moves a salat to its next status. */
+/**
+ * Today's five salats for the default profile. A tap moves a salat to its next status.
+ * The date, above the salats or beside them, leaves a free space that opens the app.
+ */
 class SalatWidget : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -51,6 +55,9 @@ class SalatWidget : AppWidgetProvider() {
         private const val EXTRA_DAY = "day"
         private const val EXTRA_PRAYER = "prayer"
         private const val HEIGHT_WITH_DATE = 110
+        private const val HEIGHT_WITH_STATUS = 130
+        private const val USUAL_WIDTH = 300
+        private const val WIDTH_WITH_LARGE_TEXT = 280
 
         private val BACKGROUNDS = intArrayOf(
             R.drawable.widget_cell_none,
@@ -66,14 +73,18 @@ class SalatWidget : AppWidgetProvider() {
             if (ids.isEmpty()) return
             val date = today()
             for (id in ids) {
-                val height = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, HEIGHT_WITH_DATE)
-                manager.updateAppWidget(id, views(context, store, date, packed, showDate = height >= HEIGHT_WITH_DATE))
+                // The size when the phone is held upright.
+                val options = manager.getAppWidgetOptions(id)
+                val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, USUAL_WIDTH)
+                val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, HEIGHT_WITH_DATE)
+                manager.updateAppWidget(id, views(context, store, date, packed, width, height))
             }
             val nextMidnight = date.plusDays(1).atStartOfDay(TUNIS).toInstant().toEpochMilli()
             context.getSystemService(AlarmManager::class.java).set(AlarmManager.RTC, nextMidnight, newDayIntent(context))
         }
 
-        fun views(context: Context, store: Store, date: LocalDate, packed: Int, showDate: Boolean): RemoteViews {
+        fun views(context: Context, store: Store, date: LocalDate, packed: Int, width: Int, height: Int): RemoteViews {
+            val dateAbove = height >= HEIGHT_WITH_DATE
             val root = RemoteViews(context.packageName, R.layout.widget)
             val names = context.resources.getStringArray(R.array.prayers)
             val statuses = context.resources.getStringArray(R.array.statuses)
@@ -83,7 +94,9 @@ class SalatWidget : AppWidgetProvider() {
                 context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
             )
             root.setOnClickPendingIntent(android.R.id.background, open)
-            root.setViewVisibility(R.id.date, if (showDate) View.VISIBLE else View.GONE)
+            root.setViewVisibility(R.id.date, if (dateAbove) View.VISIBLE else View.GONE)
+            root.setViewVisibility(R.id.short_date, if (dateAbove) View.GONE else View.VISIBLE)
+            root.setTextViewText(R.id.short_date, "${date.dayOfMonth}\n${context.resources.getStringArray(R.array.months)[date.monthValue - 1]}")
             root.setTextViewText(R.id.date, buildString {
                 append(context.longDate(date))
                 if (store.profiles.size > 1) store.profiles.find { it.id == store.defaultId }?.let { append("  ·  ").append(it.name) }
@@ -97,7 +110,11 @@ class SalatWidget : AppWidgetProvider() {
                 cell.setTextViewText(R.id.name, names[prayer])
                 cell.setTextViewText(R.id.time, clock(times[prayer]))
                 cell.setTextViewText(R.id.status, statuses[status])
-                cell.setViewVisibility(R.id.status, if (status == Status.NONE || !showDate) View.GONE else View.VISIBLE)
+                if (width < WIDTH_WITH_LARGE_TEXT) {
+                    cell.setTextViewTextSize(R.id.name, TypedValue.COMPLEX_UNIT_SP, 12f)
+                    cell.setTextViewTextSize(R.id.time, TypedValue.COMPLEX_UNIT_SP, 11f)
+                }
+                cell.setViewVisibility(R.id.status, if (status == Status.NONE || height < HEIGHT_WITH_STATUS) View.GONE else View.VISIBLE)
                 cell.setContentDescription(R.id.cell, "${names[prayer]}، ${clock(times[prayer])}، ${statuses[status]}")
                 cell.setOnClickPendingIntent(R.id.cell, cycleIntent(context, date.toEpochDay(), prayer))
                 root.addView(R.id.cells, cell)

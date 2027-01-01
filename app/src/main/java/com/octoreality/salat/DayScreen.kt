@@ -38,10 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -90,7 +86,8 @@ fun DayScreen(store: Store, today: LocalDate, openDashboard: () -> Unit, openSet
     }
 
     Column(Modifier.fillMaxSize().systemBarsPadding()) {
-        Row(Modifier.padding(start = 24.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        // The end padding puts the last icon right above the edge of the cards.
+        Row(Modifier.padding(start = 24.dp, end = 7.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).tappable(label = stringResource(R.string.open_calendar)) { calendarOpen = true }) {
                 Label(stringArrayResource(R.array.weekdays)[date.dayOfWeek.value - 1], 32.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -99,11 +96,11 @@ fun DayScreen(store: Store, today: LocalDate, openDashboard: () -> Unit, openSet
                     Canvas(Modifier.size(11.dp), DownIcon)
                 }
             }
-            if (store.profiles.size > 1) {
+            if (store.profiles.size > 1) Box(Modifier.weight(0.6f), contentAlignment = Alignment.CenterEnd) {
                 Label(
                     store.current.name,
                     17.sp,
-                    Modifier.weight(0.6f, fill = false)
+                    Modifier
                         .tappable(label = stringResource(R.string.switch_user)) { usersOpen = true }
                         .padding(horizontal = 10.dp, vertical = 12.dp),
                 )
@@ -121,7 +118,7 @@ fun DayScreen(store: Store, today: LocalDate, openDashboard: () -> Unit, openSet
     }
 
     Sheet(calendarOpen, { calendarOpen = false }) {
-        Calendar(selected = date, today = today, first = FIRST_DAY, last = today.plusDays(DAYS_AHEAD.toLong())) {
+        Calendar(selected = date, today = today, first = FIRST_DAY) {
             calendarOpen = false
             goTo(it)
         }
@@ -247,15 +244,6 @@ private fun Check(status: Int, modifier: Modifier) = Canvas(modifier.size(26.dp)
         drawCircle(InkFaint, (size.minDimension - stroke) / 2, style = Stroke(stroke))
     } else {
         drawCircle(Ink)
-        val tick = Path().apply {
-            moveTo(size.width * .29f, size.height * .52f)
-            lineTo(size.width * .44f, size.height * .67f)
-            lineTo(size.width * .72f, size.height * .36f)
-        }
-        drawPath(
-            tick,
-            StatusFill[status].copy(alpha = 1f),
-            style = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-        )
+        tick(StatusFill[status].copy(alpha = 1f))
     }
 }

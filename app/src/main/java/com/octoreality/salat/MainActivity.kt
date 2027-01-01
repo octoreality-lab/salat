@@ -1,6 +1,9 @@
 package com.octoreality.salat
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -33,6 +36,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) store.switchToDefault()
         setContent { App(store, today, sky ?: return@setContent) }
+        if (savedInstanceState == null) askForNotifications()
+    }
+
+    /** For the daily reminder. Android says to explain first once the user has refused: then it is not asked again. */
+    private fun askForNotifications() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val permission = Manifest.permission.POST_NOTIFICATIONS
+        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) return
+        if (!shouldShowRequestPermissionRationale(permission)) requestPermissions(arrayOf(permission), 0)
     }
 
     /** The day and the sky are worked out once each time the app comes on screen. */

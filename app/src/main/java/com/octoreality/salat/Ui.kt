@@ -38,6 +38,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -164,6 +165,15 @@ val DownIcon: DrawScope.() -> Unit = {
 val PlusIcon: DrawScope.() -> Unit = {
     line(.5f, .15f, .5f, .85f)
     line(.15f, .5f, .85f, .5f)
+}
+
+fun DrawScope.tick(color: Color) {
+    val path = Path().apply {
+        moveTo(size.width * .29f, size.height * .52f)
+        lineTo(size.width * .44f, size.height * .67f)
+        lineTo(size.width * .72f, size.height * .36f)
+    }
+    drawPath(path, color, style = Stroke(size.width * .092f, cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
 
 /** A panel that rises from the bottom over a dimmed screen. */

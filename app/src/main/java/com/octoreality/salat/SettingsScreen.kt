@@ -32,15 +32,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -59,6 +65,7 @@ private sealed interface Editing {
 fun SettingsScreen(store: Store, back: () -> Unit) {
     var editing by remember { mutableStateOf<Editing?>(null) }
     var placesOpen by remember { mutableStateOf(false) }
+    var reminderOpen by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize().systemBarsPadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 560.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
@@ -81,6 +88,11 @@ fun SettingsScreen(store: Store, back: () -> Unit) {
                 }
             }
 
+            if (store.profiles.size > 1) {
+                Section(stringResource(R.string.show_in_dashboard))
+                Card { for (profile in store.profiles) DashboardRow(profile) { store.showInDashboard(profile, it) } }
+            }
+
             Section(stringResource(R.string.governorate))
             Card {
                 Row(
@@ -98,6 +110,21 @@ fun SettingsScreen(store: Store, back: () -> Unit) {
                 color = InkSoft,
                 maxLines = 2,
             )
+
+            Section(stringResource(R.string.reminder))
+            Card {
+                Row(
+                    Modifier.fillMaxWidth().tappable { reminderOpen = true }.padding(horizontal = 20.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val (prayer, delay) = store.reminder
+                    val delayName = stringArrayResource(R.array.reminder_delays)[ReminderTime.DELAYS.indexOf(delay)]
+                    val salat = stringArrayResource(R.array.prayers)[prayer]
+                    Label(stringResource(R.string.reminder_time, delayName, salat), 19.sp, Modifier.weight(1f))
+                    Label(clock(store.reminder.on(today(), store.governorate)), 18.sp, Modifier.padding(horizontal = 14.dp), color = InkSoft)
+                    Canvas(Modifier.size(12.dp), DownIcon)
+                }
+            }
         }
     }
 
@@ -112,7 +139,43 @@ fun SettingsScreen(store: Store, back: () -> Unit) {
             placesOpen = false
         }
     }
+
+    Sheet(reminderOpen, { reminderOpen = false }) {
+        ReminderEditor(store.reminder) {
+            store.remindAt(it)
+            reminderOpen = false
+        }
+    }
 }
+
+/** Reads as a sentence from top to bottom: a delay, "after", a salat. */
+@Composable
+private fun ReminderEditor(time: ReminderTime, save: (ReminderTime) -> Unit) {
+    var chosen by remember(time) { mutableStateOf(time) }
+    val delays = stringArrayResource(R.array.reminder_delays)
+    val prayers = stringArrayResource(R.array.prayers)
+    for (row in ReminderTime.DELAYS.indices.chunked(3)) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (i in row) Choice(delays[i], ReminderTime.DELAYS[i] == chosen.delay, Modifier.weight(1f)) {
+            chosen = chosen.copy(delay = ReminderTime.DELAYS[i])
+        }
+    }
+    Label(stringResource(R.string.after), 16.sp, Modifier.fillMaxWidth().padding(vertical = 12.dp), color = InkSoft, align = TextAlign.Center)
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (i in prayers.indices) Choice(prayers[i], i == chosen.prayer, Modifier.weight(1f)) { chosen = chosen.copy(prayer = i) }
+    }
+    Action(stringResource(R.string.save), Modifier.fillMaxWidth().padding(top = 20.dp), StatusFill[Status.MOSQUE]) { save(chosen) }
+}
+
+@Composable
+private fun Choice(name: String, selected: Boolean, modifier: Modifier, onPick: () -> Unit) = Box(
+    modifier
+        .tappable(role = Role.RadioButton, onTap = onPick)
+        .semantics { this.selected = selected }
+        .clip(RoundedCornerShape(14.dp))
+        .background(if (selected) Ink else Color.Transparent)
+        .padding(vertical = 13.dp),
+    contentAlignment = Alignment.Center,
+) { Label(name, 18.sp, color = if (selected) Panel else Ink, align = TextAlign.Center) }
 
 @Composable
 fun TopBar(title: String, back: () -> Unit) =
@@ -154,6 +217,28 @@ private fun UserRow(profile: Profile, isDefault: Boolean, makeDefault: () -> Uni
             Canvas(Modifier.size(18.dp)) { repeat(3) { drawCircle(InkSoft, 1.8.dp.toPx(), center.copy(x = size.width * (.12f + .38f * it))) } }
         }
     }
+
+@Composable
+private fun DashboardRow(profile: Profile, show: (Boolean) -> Unit) = Row(
+    Modifier
+        .fillMaxWidth()
+        .tappable(role = Role.Checkbox) { show(!profile.inDashboard) }
+        .semantics(mergeDescendants = true) { toggleableState = ToggleableState(profile.inDashboard) }
+        .padding(horizontal = 20.dp, vertical = 16.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Canvas(Modifier.size(20.dp)) {
+        val corner = CornerRadius(6.dp.toPx())
+        if (profile.inDashboard) {
+            drawRoundRect(Ink, cornerRadius = corner)
+            tick(Panel)
+        } else {
+            val stroke = 1.8.dp.toPx()
+            drawRoundRect(InkFaint, Offset(stroke / 2, stroke / 2), Size(size.width - stroke, size.height - stroke), corner, Stroke(stroke))
+        }
+    }
+    Label(profile.name, 19.sp, Modifier.padding(start = 14.dp))
+}
 
 @Composable
 private fun UserEditor(store: Store, target: Editing, close: () -> Unit) {
@@ -216,15 +301,6 @@ private fun UserEditor(store: Store, target: Editing, close: () -> Unit) {
 @Composable
 private fun Places(selected: Governorate, onPick: (Governorate) -> Unit) {
     for (row in GOVERNORATES.chunked(3)) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (place in row) Box(
-            Modifier
-                .weight(1f)
-                .tappable(role = Role.RadioButton) { onPick(place) }
-                .semantics { this.selected = place === selected }
-                .clip(RoundedCornerShape(14.dp))
-                .background(if (place === selected) Ink else Color.Transparent)
-                .padding(vertical = 13.dp),
-            contentAlignment = Alignment.Center,
-        ) { Label(place.name, 18.sp, color = if (place === selected) Panel else Ink, align = TextAlign.Center) }
+        for (place in row) Choice(place.name, place === selected, Modifier.weight(1f)) { onPick(place) }
     }
 }
