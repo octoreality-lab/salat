@@ -43,10 +43,10 @@ class PrayerTimesTest {
     }
 
     @Test
-    fun `a tap cycles through the four statuses without touching the other salats`() {
+    fun `a tap cycles through the statuses without touching the other salats`() {
         var day = 0.withNextStatus(1)
-        val seen = List(5) { day.statusOf(4).also { day = day.withNextStatus(4) } }
-        assertEquals(listOf(Status.NONE, Status.ALONE, Status.GROUP, Status.MOSQUE, Status.NONE), seen)
-        assertEquals(Status.ALONE, day.statusOf(1))
+        val seen = List(Status.COUNT + 1) { day.statusOf(4).also { day = day.withNextStatus(4) } }
+        assertEquals(listOf(Status.NONE, Status.QADA, Status.ALONE, Status.GROUP, Status.MOSQUE, Status.NONE), seen)
+        assertEquals(Status.QADA, day.statusOf(1))
     }
 }

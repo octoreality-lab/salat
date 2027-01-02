@@ -54,11 +54,12 @@ private fun MonthBar(month: YearMonth, pager: PagerState) {
 private fun Arrow(description: String, enabled: Boolean, icon: DrawScope.() -> Unit, onTap: () -> Unit) =
     IconButton(description, Modifier.alpha(if (enabled) 1f else 0.3f), enabled, onTap, icon)
 
+/** Any day from [first] up to [today]. */
 @Composable
-fun Calendar(selected: LocalDate, today: LocalDate, first: LocalDate, last: LocalDate, onPick: (LocalDate) -> Unit) {
+fun Calendar(selected: LocalDate, today: LocalDate, first: LocalDate, onPick: (LocalDate) -> Unit) {
     val firstMonth = YearMonth.from(first)
     fun pageOf(date: LocalDate) = ChronoUnit.MONTHS.between(firstMonth, YearMonth.from(date)).toInt()
-    val pager = rememberPagerState(pageOf(selected)) { pageOf(last) + 1 }
+    val pager = rememberPagerState(pageOf(minOf(selected, today))) { pageOf(today) + 1 }
 
     MonthBar(firstMonth.plusMonths(pager.currentPage.toLong()), pager)
     Row(Modifier.padding(vertical = 8.dp)) {
@@ -77,7 +78,7 @@ fun Calendar(selected: LocalDate, today: LocalDate, first: LocalDate, last: Loca
                         Box(Modifier.weight(1f).height(48.dp))
                     } else {
                         val date = month.atDay(day)
-                        Day(date, date == selected, date == today, date in first..last, date > today, Modifier.weight(1f), onPick)
+                        Day(date, date == selected, date == today, date in first..today, Modifier.weight(1f), onPick)
                     }
                 }
             }
@@ -91,12 +92,11 @@ private fun Day(
     selected: Boolean,
     isToday: Boolean,
     enabled: Boolean,
-    future: Boolean,
     modifier: Modifier,
     onPick: (LocalDate) -> Unit,
 ) = Box(modifier.height(48.dp).tappable(enabled) { onPick(date) }, contentAlignment = Alignment.Center) {
     val fill = if (selected) Ink else if (isToday) PanelRaised else Color.Transparent
     Box(Modifier.size(42.dp).clip(CircleShape).background(fill), contentAlignment = Alignment.Center) {
-        Label("${date.dayOfMonth}", 18.sp, color = if (selected) Panel else if (future) InkFaint else Ink)
+        Label("${date.dayOfMonth}", 18.sp, color = if (selected) Panel else if (enabled) Ink else InkFaint)
     }
 }

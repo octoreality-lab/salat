@@ -14,17 +14,38 @@
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:maxLines="1"
+        android:gravity="center_vertical|start"
+        android:minHeight="44dp"
         android:paddingHorizontal="8dp"
-        android:paddingTop="2dp"
-        android:paddingBottom="8dp"
+        android:paddingBottom="6dp"
         android:textAlignment="viewStart"
         android:textColor="#FFFFFF"
         android:textSize="15sp" />
 
     <LinearLayout
-        android:id="@+id/cells"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:orientation="horizontal" />
+        android:baselineAligned="false"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:id="@+id/cells"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="horizontal" />
+
+        <!-- Takes the place of the date line in a low widget. -->
+        <TextView
+            android:id="@+id/short_date"
+            android:layout_width="44dp"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:maxLines="2"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp"
+            android:visibility="gone" />
+    </LinearLayout>
 </LinearLayout>

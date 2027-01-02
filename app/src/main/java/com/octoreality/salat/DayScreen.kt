@@ -38,10 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -70,6 +66,7 @@ fun DayScreen(store: Store, today: LocalDate, openDashboard: () -> Unit, openSet
     val date by remember { derivedStateOf { FIRST_DAY.plusDays(pager.currentPage.toLong()) } }
     var calendarOpen by remember { mutableStateOf(false) }
     var usersOpen by remember { mutableStateOf(false) }
+    var visit by remember { mutableStateOf<Visit?>(null) }
 
     // The app comes back on a later day than it was left: show the new day.
     var openedOn by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
@@ -90,7 +87,8 @@ fun DayScreen(store: Store, today: LocalDate, openDashboard: () -> Unit, openSet
     }
 
     Column(Modifier.fillMaxSize().systemBarsPadding()) {
-        Row(Modifier.padding(start = 24.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        // The end padding puts the last icon right above the edge of the cards.
+        Row(Modifier.padding(start = 24.dp, end = 7.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).tappable(label = stringResource(R.string.open_calendar)) { calendarOpen = true }) {
                 Label(stringArrayResource(R.array.weekdays)[date.dayOfWeek.value - 1], 32.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -99,11 +97,11 @@ fun DayScreen(store: Store, today: LocalDate, openDashboard: () -> Unit, openSet
                     Canvas(Modifier.size(11.dp), DownIcon)
                 }
             }
-            if (store.profiles.size > 1) {
+            if (store.profiles.size > 1) Box(Modifier.weight(0.6f), contentAlignment = Alignment.CenterEnd) {
                 Label(
                     store.current.name,
                     17.sp,
-                    Modifier.weight(0.6f, fill = false)
+                    Modifier
                         .tappable(label = stringResource(R.string.switch_user)) { usersOpen = true }
                         .padding(horizontal = 10.dp, vertical = 12.dp),
                 )
@@ -114,18 +112,20 @@ fun DayScreen(store: Store, today: LocalDate, openDashboard: () -> Unit, openSet
 
         HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), key = { it }) { page ->
             val day = FIRST_DAY.plusDays(page.toLong())
-            Salats(store, day, enabled = day <= today)
+            Salats(store, day, enabled = day <= today) { visit = Visit(day.toEpochDay(), it) }
         }
 
         BackToToday(visible = date != today) { goTo(today) }
     }
 
     Sheet(calendarOpen, { calendarOpen = false }) {
-        Calendar(selected = date, today = today, first = FIRST_DAY, last = today.plusDays(DAYS_AHEAD.toLong())) {
+        Calendar(selected = date, today = today, first = FIRST_DAY) {
             calendarOpen = false
             goTo(it)
         }
     }
+
+    MosquePicker(store, visit) { visit = null }
 
     Sheet(usersOpen, { usersOpen = false }) {
         for (profile in store.profiles) {
@@ -145,6 +145,27 @@ fun DayScreen(store: Store, today: LocalDate, openDashboard: () -> Unit, openSet
     }
 }
 
+private class Visit(val day: Long, val prayer: Int)
+
+/** Picks the mosque of one salat, or adds one. Goes straight to adding when none is saved yet. */
+@Composable
+private fun MosquePicker(store: Store, visit: Visit?, close: () -> Unit) {
+    // The sheet keeps its last content while it slides away.
+    var shown by remember { mutableStateOf(Visit(0, 0)) }
+    LaunchedEffect(visit) { visit?.let { shown = it } }
+    val current = visit ?: shown
+    var draft by remember(visit) { mutableStateOf(if (store.mosques.isEmpty()) MosqueDraft() else null) }
+
+    fun pick(mosque: Mosque?) {
+        store.pickMosque(current.day, current.prayer, mosque)
+        close()
+    }
+    Sheet(visit != null && draft == null, close) {
+        MosqueChoices(store.mosques, store.mosqueOf(current.day, current.prayer), ::pick) { draft = MosqueDraft() }
+    }
+    MosqueEditor(store, draft.takeIf { visit != null }, { if (store.mosques.isEmpty()) close() else draft = null }, ::pick)
+}
+
 @Composable
 private fun BackToToday(visible: Boolean, onTap: () -> Unit) =
     Box(Modifier.fillMaxWidth().height(60.dp), contentAlignment = Alignment.Center) {
@@ -162,7 +183,7 @@ private fun BackToToday(visible: Boolean, onTap: () -> Unit) =
     }
 
 @Composable
-private fun Salats(store: Store, date: LocalDate, enabled: Boolean) {
+private fun Salats(store: Store, date: LocalDate, enabled: Boolean, pickMosque: (prayer: Int) -> Unit) {
     val names = stringArrayResource(R.array.prayers)
     val times = remember(date, store.governorate) { prayerTimes(date, store.governorate) }
     val epochDay = date.toEpochDay()
@@ -175,6 +196,8 @@ private fun Salats(store: Store, date: LocalDate, enabled: Boolean) {
             status = (store.marks[epochDay] ?: 0).statusOf(prayer),
             enabled = enabled,
             upright = short,
+            mosque = store.mosqueOf(epochDay, prayer),
+            pickMosque = { pickMosque(prayer) },
             modifier = modifier,
         ) { store.cycle(epochDay, prayer) }
     }
@@ -197,6 +220,8 @@ private fun SalatButton(
     status: Int,
     enabled: Boolean,
     upright: Boolean,
+    mosque: Mosque?,
+    pickMosque: () -> Unit,
     modifier: Modifier,
     onTap: () -> Unit,
 ) {
@@ -219,8 +244,15 @@ private fun SalatButton(
         Label(name, if (upright) 22.sp else 27.sp, color = if (enabled) Ink else InkSoft)
         Label(time, 18.sp, color = InkSoft)
     }
+    val inMosque = status == Status.MOSQUE
     val state: @Composable () -> Unit = {
         if (status != Status.NONE) Label(statusName, if (upright) 15.sp else 18.sp)
+        if (inMosque && mosque != null) Label(mosque.title, 14.sp, color = InkSoft)
+    }
+    val place: @Composable () -> Unit = {
+        if (inMosque && enabled) {
+            IconButton(stringResource(R.string.pick_mosque), onTap = pickMosque, icon = if (mosque == null) PinIcon else PinnedIcon)
+        }
     }
 
     if (upright) {
@@ -228,13 +260,15 @@ private fun SalatButton(
             title()
             Spacer(Modifier.height(8.dp))
             state()
-            if (enabled) Check(status, Modifier.padding(top = 8.dp))
+            place()
+            if (enabled) Check(status, Modifier.padding(top = if (inMosque) 0.dp else 8.dp))
         }
     } else {
         Row(surface, verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { title() }
-            state()
-            if (enabled) Check(status, Modifier.padding(start = 14.dp))
+            Column(Modifier.padding(end = 12.dp)) { title() }
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) { state() }
+            place()
+            if (enabled) Check(status, Modifier.padding(start = if (inMosque) 2.dp else 14.dp))
         }
     }
 }
@@ -247,15 +281,6 @@ private fun Check(status: Int, modifier: Modifier) = Canvas(modifier.size(26.dp)
         drawCircle(InkFaint, (size.minDimension - stroke) / 2, style = Stroke(stroke))
     } else {
         drawCircle(Ink)
-        val tick = Path().apply {
-            moveTo(size.width * .29f, size.height * .52f)
-            lineTo(size.width * .44f, size.height * .67f)
-            lineTo(size.width * .72f, size.height * .36f)
-        }
-        drawPath(
-            tick,
-            StatusFill[status].copy(alpha = 1f),
-            style = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-        )
+        tick(StatusFill[status].copy(alpha = 1f))
     }
 }

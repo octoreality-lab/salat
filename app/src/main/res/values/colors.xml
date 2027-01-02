@@ -2,6 +2,7 @@
 <resources>
     <color name="night">#101B2D</color>
     <color name="none">#2C3850</color>
+    <color name="qada">#8A3A34</color>
     <color name="alone">#80601B</color>
     <color name="group">#1D6A84</color>
     <color name="mosque">#1F7340</color>

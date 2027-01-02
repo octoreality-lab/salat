@@ -10,9 +10,10 @@
         <item>العشاء</item>
     </string-array>
 
-    <!-- Same order as Status: not done, alone, in a group, in a mosque. -->
+    <!-- Same order as Status: not done, done late, alone, in a group, in a mosque. -->
     <string-array name="statuses">
         <item>لم تُؤدَّ</item>
+        <item>قضاء</item>
         <item>منفردًا</item>
         <item>جماعة</item>
         <item>في المسجد</item>
@@ -64,6 +65,7 @@
     <string name="switch_user">تغيير المستخدم</string>
 
     <string name="default_user">المستخدم الافتراضي</string>
+    <string name="show_in_dashboard">الظهور في لوحة المتابعة</string>
     <string name="add_user">إضافة مستخدم</string>
     <string name="edit_user">تعديل المستخدم</string>
     <string name="user_name">الاسم</string>
@@ -71,10 +73,50 @@
     <string name="save">حفظ</string>
     <string name="cancel">إلغاء</string>
     <string name="delete">حذف</string>
-    <string name="delete_user">حذف %1$s؟</string>
+    <string name="delete_question">حذف %1$s؟</string>
     <string name="delete_user_detail">سيُحذف سجل صلواته نهائيًا.</string>
     <string name="governorate">الولاية</string>
     <string name="times_method">الأوقات محسوبة وفق طريقة المعهد الوطني للرصد الجوي</string>
+
+    <string name="mosques">المساجد</string>
+    <string name="add_mosque">إضافة مسجد</string>
+    <string name="pick_mosque">اختيار المسجد</string>
+    <string name="no_mosque">بدون تحديد</string>
+    <string name="mosque_name">اسم المسجد</string>
+    <string name="mosque_location">المكان</string>
+    <string name="delete_mosque_detail">تبقى صلواته مسجّلة في المسجد، بدون اسمه.</string>
+    <string name="position">الموقع</string>
+    <string name="remove">إزالة</string>
+    <string name="current_position">موقعي الحالي</string>
+    <string name="on_map">على الخريطة</string>
+    <string name="pick_position">اختيار الموقع</string>
+    <string name="use_position">اختيار هذا الموقع</string>
+    <string name="locating">جارٍ التحديد…</string>
+    <string name="position_refused">لم يُسمح للتطبيق بمعرفة الموقع</string>
+    <string name="position_off">خدمة الموقع متوقفة في الهاتف</string>
+    <string name="position_not_found">تعذّر تحديد الموقع</string>
+    <string name="map_offline">لا يوجد اتصال بالإنترنت</string>
+
+    <string name="about">حول التطبيق</string>
+    <string name="app">التطبيق</string>
+    <string name="app_id">المعرّف</string>
+    <string name="version">الإصدار</string>
+    <string name="build">رقم البناء</string>
+
+    <string name="reminder">التذكير بتسجيل الصلوات</string>
+    <string name="reminder_time">%1$s بعد %2$s</string>
+    <string name="after">بعد</string>
+    <!-- Same order as ReminderTime.DELAYS. -->
+    <string-array name="reminder_delays">
+        <item>15 دقيقة</item>
+        <item>30 دقيقة</item>
+        <item>45 دقيقة</item>
+        <item>ساعة</item>
+        <item>ساعة ونصف</item>
+        <item>ساعتان</item>
+    </string-array>
+    <string name="reminder_title">سجّل صلوات اليوم</string>
+    <string name="reminder_text">لم تُسجَّل بعد: %1$s</string>
 
     <string name="widget_label">صلوات اليوم</string>
     <string name="widget_description">صلوات اليوم للمستخدم الافتراضي</string>
