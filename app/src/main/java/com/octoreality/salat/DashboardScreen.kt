@@ -51,6 +51,8 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
@@ -93,10 +95,8 @@ fun DashboardScreen(store: Store, today: LocalDate, back: () -> Unit) {
             val height = if (users.size == 1) maxHeight else max(maxHeight * 0.74f, min(maxHeight, 430.dp))
             LazyColumn(Modifier.fillMaxSize().scrollable(timeline.scrolling, Orientation.Horizontal)) {
                 items(users.size, { users[it].id }) { index ->
-                    Column(Modifier.fillMaxWidth().height(height)) {
-                        if (store.profiles.size > 1) Label(users[index].name, 21.sp, Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp))
-                        Graph(users[index].name, marks[index], firstDay, today.toEpochDay(), timeline, { rise.value }, Modifier.weight(1f).fillMaxWidth())
-                    }
+                    val named = store.profiles.size > 1
+                    Graph(users[index].name, named, marks[index], firstDay, today.toEpochDay(), timeline, { rise.value }, Modifier.fillMaxWidth().height(height))
                 }
             }
         }
@@ -140,11 +140,13 @@ private fun LegendEntry(color: Color, name: String) = Row(verticalAlignment = Al
 
 /**
  * Every day on one ground, seen from above at an angle without perspective. Days run from right to left and
- * scroll; the five salats lie one behind the other. Each level of a status is one cube.
+ * scroll; the five salats lie one behind the other. Each level of a status is one cube. When [named], the ground
+ * also carries the name of the [user], in front of everything else.
  */
 @Composable
 private fun Graph(
     user: String,
+    named: Boolean,
     marks: Map<Long, Int>,
     firstDay: Long,
     lastDay: Long,
@@ -165,7 +167,15 @@ private fun Graph(
                 val names = prayers.map { text.measure(it, TextStyle(color = Ink, fontSize = 20.sp, fontFamily = Messiri)) }
                 val numbers = List(31) { text.measure("${it + 1}", TextStyle(color = Ink, fontSize = 19.sp, fontFamily = Messiri)) }
                 val monthStyle = TextStyle(color = InkSoft, fontSize = 19.sp, fontFamily = Messiri)
-                val lines = (numbers[0].size.height + names[0].size.height).toFloat()
+                val monthHeight = text.measure(months[0], monthStyle).size.height
+                val userName = if (!named) null else text.measure(
+                    user,
+                    TextStyle(color = Ink, fontSize = 24.sp, fontFamily = Messiri),
+                    TextOverflow.Ellipsis,
+                    maxLines = 1,
+                    constraints = Constraints(maxWidth = (size.width - 24.dp.toPx()).toInt().coerceAtLeast(0)),
+                )
+                val lines = (numbers[0].size.height + monthHeight + (userName?.size?.height ?: 0)).toFloat()
                 val view = View(size, this, lines)
                 val towers = List(Status.COUNT) { Tower(view, it) }
                 val namesFrom = size.width - 12.dp.toPx() - names.maxOf { it.size.width } * view.ux - 6.dp.toPx()
@@ -240,6 +250,11 @@ private fun Graph(
                         onGround(view, name, at, monthsAt)
                         free = at + name.size.width + view.cube / 2
                         month = month.minusMonths(1)
+                    }
+
+                    if (userName != null) {
+                        val v = monthsAt - monthHeight
+                        onGround(view, userName, view.u(size.width - 12.dp.toPx(), v) - userName.size.width, v)
                     }
                 }
             },
